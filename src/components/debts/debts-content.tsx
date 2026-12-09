@@ -1,22 +1,22 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { Button, Spinner, useDisclosure } from "@nextui-org/react"
 import { CreditCard, Plus, ReceiptText } from "lucide-react"
 import { toast } from "react-toastify"
 import {
-	getAccountBalances,
-	type AccountWithBalance,
-} from "@/features/accounts"
-import { getCategories, type CategoryWithGroup } from "@/features/categories"
-import {
 	createDebt,
 	generateDebtInstallments,
-	getDebt,
-	getDebts,
 	registerDebtPayment,
 } from "@/features/debts"
+import {
+	invalidateFinanceData,
+	useAccountBalances,
+	useCategories,
+	useDebtView,
+} from "@/lib/queries"
 import { dateFromInput, formatCurrency, formatDateInput } from "@/types/finance"
 import { StatCard } from "@/components/ui/stat-card"
 import { DebtCard } from "./debt-card"
@@ -36,11 +36,22 @@ import type {
 } from "./debt-types"
 
 export function DebtsContent({ debtId }: { debtId?: string }) {
-	const [debts, setDebts] = useState<DebtView[]>([])
-	const [accounts, setAccounts] = useState<AccountWithBalance[]>([])
-	const [categories, setCategories] = useState<CategoryWithGroup[]>([])
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const queryClient = useQueryClient()
+	const debtsQuery = useDebtView(debtId)
+	const accountsQuery = useAccountBalances()
+	const categoriesQuery = useCategories()
+	const debts = (debtsQuery.data ?? []) as DebtView[]
+	const accounts = accountsQuery.data ?? []
+	const categories = useMemo(
+		() =>
+			(categoriesQuery.data ?? []).filter(
+				(category) => category.categoryGroupId === "debts",
+			),
+		[categoriesQuery.data],
+	)
+	const loading =
+		debtsQuery.isPending || accountsQuery.isPending || categoriesQuery.isPending
+	const error = debtsQuery.isError ? debtsQuery.error.message : null
 	const createModal = useDisclosure()
 	const paymentModal = useDisclosure()
 	const generationModal = useDisclosure()
@@ -68,43 +79,22 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 		date: formatDateInput(new Date()),
 	})
 
-	const loadData = async () => {
-		setLoading(true)
-		setError(null)
-		const [debtsResult, accountsResult, categoriesResult] = await Promise.all([
-			debtId ? getDebt(debtId) : getDebts(),
-			getAccountBalances(),
-			getCategories(),
-		])
-		if (debtsResult.success) {
-			if (debtId && "debt" in debtsResult)
-				setDebts([debtsResult.debt as DebtView])
-			else if (!debtId && "debts" in debtsResult)
-				setDebts(debtsResult.debts as DebtView[])
-		} else setError(debtsResult.error)
-		if (accountsResult.success) {
-			setAccounts(accountsResult.accounts)
-			setPaymentForm((current) => ({
-				...current,
-				accountId: current.accountId || accountsResult.accounts[0]?.id || "",
-			}))
-		}
-		if (categoriesResult.success) {
-			const debtCategories = categoriesResult.categories.filter(
-				(category) => category.categoryGroupId === "debts",
-			)
-			setCategories(debtCategories)
-			setDebtForm((current) => ({
-				...current,
-				categoryId: current.categoryId || debtCategories[0]?.id || "",
-			}))
-		}
-		setLoading(false)
-	}
+	const loadData = () => invalidateFinanceData(queryClient)
 
 	useEffect(() => {
-		void loadData()
-	}, [debtId])
+		if (accounts[0])
+			setPaymentForm((current) => ({
+				...current,
+				accountId: current.accountId || accounts[0].id,
+			}))
+	}, [accounts])
+	useEffect(() => {
+		if (categories[0])
+			setDebtForm((current) => ({
+				...current,
+				categoryId: current.categoryId || categories[0].id,
+			}))
+	}, [categories])
 
 	const handleCreate = async () => {
 		if (

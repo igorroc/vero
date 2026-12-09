@@ -172,7 +172,7 @@ export async function generateDebtInstallments(
 			})),
 		})
 		await prisma.debt.update({
-			where: { id: debt.id },
+			where: { id: debt.id, userId: user.id },
 			data: {
 				installmentCount: debt.installmentCount + input.installmentCount,
 			},
@@ -356,7 +356,7 @@ export async function registerDebtPayment(input: RegisterDebtPaymentInput) {
 						],
 					})),
 				})
-				await persistDebtReplan(tx, installment.debtId, plan)
+				await persistDebtReplan(tx, user.id, installment.debtId, plan)
 				return event
 			},
 			{ isolationLevel: "Serializable" },

@@ -12,7 +12,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts"
-import { getCategories } from "@/features/categories/get-categories"
+import { useCategories } from "@/lib/queries"
 import { getCategoryHistory } from "@/features/dashboard"
 import { formatCurrency } from "@/types/finance"
 import styles from "./dashboard-overview.module.css"
@@ -33,15 +33,7 @@ export function DashboardCategoryHistory() {
 	const [selected, setSelected] = useState<string[]>([])
 	const [search, setSearch] = useState("")
 	const [restoredKey, setRestoredKey] = useState<string | null>(null)
-	const categoriesQuery = useQuery({
-		queryKey: ["categories"],
-		queryFn: async () => {
-			const result = await getCategories()
-			if (!result.success) throw new Error(result.error)
-			return result.categories
-		},
-		staleTime: 5 * 60 * 1000,
-	})
+	const categoriesQuery = useCategories()
 	const categories = categoriesQuery.data
 	const storageKey = categories
 		? `vero:category-history:${categories

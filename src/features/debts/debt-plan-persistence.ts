@@ -18,6 +18,7 @@ export const debtPlanInclude = {
 /** Grava o novo plano da dívida usando poucas operações em lote. */
 export async function persistDebtReplan(
 	tx: Prisma.TransactionClient,
+	userId: string,
 	debtId: string,
 	result: DebtReplanResult,
 ) {
@@ -32,13 +33,13 @@ export async function persistDebtReplan(
 	await Promise.all(
 		Array.from(byAmount.entries()).map(([plannedAmount, ids]) =>
 			tx.debtInstallment.updateMany({
-				where: { id: { in: ids }, debtId },
+				where: { id: { in: ids }, debtId, debt: { userId } },
 				data: { plannedAmount },
 			}),
 		),
 	)
 	await tx.debt.update({
-		where: { id: debtId },
+		where: { id: debtId, userId },
 		data: { status: result.status },
 	})
 }
@@ -91,13 +92,13 @@ export async function applyDebtPaymentAmountChange(
 	})
 	if (!plan.ok) throw new DebtChangeError(plan.error)
 	await tx.debtPayment.update({
-		where: { id: payment.id },
+		where: { id: payment.id, installment: { debt: { userId } } },
 		data: { amount: newAmount },
 	})
 	await tx.event.update({
-		where: { id: payment.eventId },
+		where: { id: payment.eventId, userId },
 		data: { amount: -newAmount },
 	})
-	await persistDebtReplan(tx, debt.id, plan)
+	await persistDebtReplan(tx, userId, debt.id, plan)
 	return plan
 }

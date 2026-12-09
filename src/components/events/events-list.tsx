@@ -22,8 +22,11 @@ import {
 	updateTransfer,
 	type UpdateEventInput,
 } from "@/features/events"
-import { getAccountBalances } from "@/features/accounts"
-import { getCategories } from "@/features/categories"
+import {
+	invalidateFinanceData,
+	useAccountBalances,
+	useCategories,
+} from "@/lib/queries"
 import {
 	centsToDollars,
 	dateFromInput,
@@ -63,24 +66,8 @@ export function EventsList() {
 		},
 		staleTime: 5 * 60 * 1000,
 	})
-	const accountsQuery = useQuery({
-		queryKey: ["account-balances"],
-		queryFn: async () => {
-			const result = await getAccountBalances()
-			if (!result.success) throw new Error(result.error)
-			return result.accounts
-		},
-		staleTime: 5 * 60 * 1000,
-	})
-	const categoriesQuery = useQuery({
-		queryKey: ["categories"],
-		queryFn: async () => {
-			const result = await getCategories()
-			if (!result.success) throw new Error(result.error)
-			return result.categories
-		},
-		staleTime: 5 * 60 * 1000,
-	})
+	const accountsQuery = useAccountBalances()
+	const categoriesQuery = useCategories()
 	const events = eventsQuery.data ?? []
 	const accounts = accountsQuery.data ?? []
 	const categories = categoriesQuery.data ?? []
@@ -113,8 +100,7 @@ export function EventsList() {
 		useState<TransferEditData | null>(null)
 
 	const invalidateEventData = () => {
-		void queryClient.invalidateQueries({ queryKey: ["events"] })
-		void queryClient.invalidateQueries({ queryKey: ["account-balances"] })
+		void invalidateFinanceData(queryClient)
 	}
 
 	const handleConfirm = async (eventId: string) => {
@@ -211,7 +197,6 @@ export function EventsList() {
 					: "Evento atualizado",
 			)
 			invalidateEventData()
-			if (debtChange) void queryClient.invalidateQueries({ queryKey: ["debts"] })
 			setDebtChange(null)
 			onEditClose()
 			setEditData(null)

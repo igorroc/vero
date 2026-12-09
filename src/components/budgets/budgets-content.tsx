@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Input, Spinner, useDisclosure } from "@nextui-org/react"
 import { Save } from "lucide-react"
 import { toast } from "react-toastify"
@@ -11,7 +12,8 @@ import {
 	saveBudgetItems,
 	type BudgetWithItems,
 } from "@/features/budgets"
-import { getCategories, type CategoryWithGroup } from "@/features/categories"
+import type { CategoryWithGroup } from "@/features/categories"
+import { queryKeys, unwrap, useCategories } from "@/lib/queries"
 
 import {
 	buildBudgetPlanSummary,
@@ -31,61 +33,67 @@ export function BudgetsContent() {
 	const now = new Date()
 	const [year, setYear] = useState(now.getFullYear())
 	const [month, setMonth] = useState(now.getMonth() + 1)
-	const [budget, setBudget] = useState<BudgetWithItems | null>(null)
-	const [categories, setCategories] = useState<CategoryWithGroup[]>([])
+	const queryClient = useQueryClient()
 	const [values, setValues] = useState<Record<string, string>>({})
-	const [usage, setUsage] = useState<
-		Map<string, { actual: number; committed: number }>
-	>(new Map())
-	const [loading, setLoading] = useState(true)
 	const [saving, setSaving] = useState(false)
 	const { isOpen, onOpen, onClose } = useDisclosure()
 
-	const load = async () => {
-		setLoading(true)
-		const [budgetResult, categoriesResult, reportResult] = await Promise.all([
-			getBudget(year, month),
-			getCategories(),
-			getBudgetReport(year, month),
-		])
-		if (budgetResult.success) {
-			setBudget(budgetResult.budget)
-			setValues(
-				Object.fromEntries(
-					budgetResult.budget?.items.map((item) => [
-						item.categoryId,
-						centsToDollars(item.amount).toFixed(2),
-					]) ?? [],
-				),
-			)
-		} else {
-			toast.error(budgetResult.error)
-		}
-		if (categoriesResult.success) setCategories(categoriesResult.categories)
-		else toast.error(categoriesResult.error)
-		if (reportResult.success && reportResult.report) {
-			const nextUsage = new Map<
-				string,
-				{ actual: number; committed: number }
-			>()
-			for (const group of reportResult.report.groups) {
-				for (const item of group.items) {
-					nextUsage.set(item.categoryId, {
-						actual: item.actual,
-						committed: item.committed,
-					})
-				}
+	// Os valores digitados não podem ser sobrescritos por refetch em segundo plano.
+	const budgetQuery = useQuery({
+		queryKey: queryKeys.budget(year, month),
+		queryFn: async () => unwrap(await getBudget(year, month)).budget,
+		staleTime: 0,
+		refetchOnWindowFocus: false,
+	})
+	const reportQuery = useQuery({
+		queryKey: queryKeys.budgetReport(year, month),
+		queryFn: async () => {
+			const result = await getBudgetReport(year, month)
+			return result.success ? result.report : null
+		},
+		staleTime: 0,
+		refetchOnWindowFocus: false,
+	})
+	const categoriesQuery = useCategories()
+	const budget: BudgetWithItems | null = budgetQuery.data ?? null
+	const categories: CategoryWithGroup[] = categoriesQuery.data ?? []
+	const loading =
+		budgetQuery.isPending || reportQuery.isPending || categoriesQuery.isPending
+	const usage = useMemo(() => {
+		const next = new Map<string, { actual: number; committed: number }>()
+		for (const group of reportQuery.data?.groups ?? []) {
+			for (const item of group.items) {
+				next.set(item.categoryId, {
+					actual: item.actual,
+					committed: item.committed,
+				})
 			}
-			setUsage(nextUsage)
-		} else {
-			setUsage(new Map())
 		}
-		setLoading(false)
-	}
+		return next
+	}, [reportQuery.data])
 
 	useEffect(() => {
-		load()
-	}, [year, month])
+		if (!budgetQuery.isSuccess) return
+		setValues(
+			Object.fromEntries(
+				budgetQuery.data?.items.map((item) => [
+					item.categoryId,
+					centsToDollars(item.amount).toFixed(2),
+				]) ?? [],
+			),
+		)
+	}, [budgetQuery.isSuccess, budgetQuery.dataUpdatedAt])
+
+	useEffect(() => {
+		if (budgetQuery.isError) toast.error(budgetQuery.error.message)
+	}, [budgetQuery.isError, budgetQuery.error])
+
+	const load = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: ["budget"] }),
+			queryClient.invalidateQueries({ queryKey: ["budget-report"] }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+		])
 
 	const create = async (copyPrevious: boolean) => {
 		setSaving(true)

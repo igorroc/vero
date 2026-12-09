@@ -276,7 +276,7 @@ export async function updateInvestmentPlan(
 		}
 
 		const plan = await prisma.investmentPlan.update({
-			where: { id: input.id },
+			where: { id: input.id, userId: user.id },
 			data: updateData,
 		})
 
@@ -316,7 +316,7 @@ export async function deleteInvestmentPlan(
 		}
 
 		await prisma.investmentPlan.delete({
-			where: { id: planId },
+			where: { id: planId, userId: user.id },
 		})
 
 		return { success: true }

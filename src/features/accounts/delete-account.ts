@@ -30,7 +30,7 @@ export async function deleteAccount(
 		// Soft delete by setting isActive to false
 		// This preserves historical data while hiding the account
 		await prisma.account.update({
-			where: { id: accountId },
+			where: { id: accountId, userId: user.id },
 			data: { isActive: false },
 		})
 
@@ -68,7 +68,7 @@ export async function hardDeleteAccount(
 
 		// Delete account (cascades to events due to onDelete: Cascade)
 		await prisma.account.delete({
-			where: { id: accountId },
+			where: { id: accountId, userId: user.id },
 		})
 
 		return { success: true }

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Button, Input, Spinner } from "@nextui-org/react"
 import {
 	Pie,
@@ -34,6 +34,7 @@ import {
 	type LucideIcon,
 } from "lucide-react"
 import { getSpendingByCategory } from "@/features/reports"
+import { queryKeys, unwrap } from "@/lib/queries"
 import { eventIconDefinitions, type EventIconKey } from "@/lib/event-icon-rules"
 import {
 	buildSpendingComparison,
@@ -125,33 +126,25 @@ function ChangeBadge({ changePercent }: { changePercent: number | null }) {
 
 export function SpendingByCategoryContent() {
 	const { year, month, periodParam, setPeriod } = useReportPeriod()
-	const [comparison, setComparison] = useState<SpendingComparisonGroup[]>([])
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
-
-	useEffect(() => {
-		let active = true
-		setLoading(true)
-		setError(null)
-		const previous = getPreviousMonth(year, month)
-		Promise.all([
-			getSpendingByCategory(year, month),
-			getSpendingByCategory(previous.year, previous.month),
-		]).then(([current, before]) => {
-			if (!active) return
-			if (!current.success) {
-				setError(current.error)
-				setLoading(false)
-				return
-			}
-			const previousGroups = before.success ? before.groups : []
-			setComparison(buildSpendingComparison(current.groups, previousGroups))
-			setLoading(false)
-		})
-		return () => {
-			active = false
-		}
-	}, [year, month])
+	const comparisonQuery = useQuery({
+		queryKey: queryKeys.spendingByCategory(year, month),
+		queryFn: async () => {
+			const previous = getPreviousMonth(year, month)
+			const [current, before] = await Promise.all([
+				getSpendingByCategory(year, month),
+				getSpendingByCategory(previous.year, previous.month),
+			])
+			const currentGroups = unwrap(current).groups
+			return buildSpendingComparison(
+				currentGroups,
+				before.success ? before.groups : [],
+			)
+		},
+		staleTime: 60 * 1000,
+	})
+	const comparison: SpendingComparisonGroup[] = comparisonQuery.data ?? []
+	const loading = comparisonQuery.isPending
+	const error = comparisonQuery.isError ? comparisonQuery.error.message : null
 
 	if (loading) {
 		return (
