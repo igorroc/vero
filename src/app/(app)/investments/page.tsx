@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { InvestmentsList, NetWorthGoalCard } from "@/components/investments"
+import { InvestmentsList } from "@/components/investments"
 import { PageHeader } from "@/components/ui"
 
 export const metadata: Metadata = {
@@ -11,12 +11,9 @@ export default function InvestmentsPage() {
 		<>
 			<PageHeader
 				title="Investimentos"
-				subtitle="Acompanhe suas metas e planos"
+				subtitle="Acompanhe seus planos de investimento e metas"
 			/>
-			<div className="space-y-8">
-				<NetWorthGoalCard />
-				<InvestmentsList />
-			</div>
+			<InvestmentsList />
 		</>
 	)
 }

@@ -1,5 +1,5 @@
-import type { InvestmentPlan } from "@prisma/client"
+import type { InvestmentPlanWithDetails } from "@/features/investments"
 
-export type InvestmentPlanWithAccount = InvestmentPlan & {
-	account: { name: string; type: string }
-}
+export type InvestmentPlanWithAccount = InvestmentPlanWithDetails
+export type InvestmentPlanMovementView =
+	InvestmentPlanWithDetails["movements"][number]
