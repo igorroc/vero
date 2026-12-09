@@ -7,7 +7,6 @@ import {
 	DropdownItem,
 	DropdownMenu,
 	DropdownTrigger,
-	Spinner,
 	useDisclosure,
 } from "@nextui-org/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -38,6 +37,7 @@ import {
 	type TransferEditData,
 } from "./event-edit-modal"
 import { EventListItem } from "./event-list-item"
+import { EventsListSkeleton } from "./events-list-skeleton"
 import { NewEventLauncher } from "./new-event-launcher"
 
 export function EventsList() {
@@ -236,12 +236,7 @@ export function EventsList() {
 		setEditLoading(false)
 	}
 
-	if (loading)
-		return (
-			<div className="flex items-center justify-center min-h-[400px]">
-				<Spinner size="lg" label="Carregando eventos..." />
-			</div>
-		)
+	if (loading) return <EventsListSkeleton />
 	const budgetSummary = calculateBudgetSummary(events)
 	const currentMonth = new Date().toLocaleDateString("pt-BR", { month: "long" })
 

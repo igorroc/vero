@@ -1,8 +1,9 @@
 "use client"
 
-import { Spinner, Button } from "@nextui-org/react"
+import { Button } from "@nextui-org/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { getDashboardData } from "@/features/dashboard"
+import { DashboardSkeleton } from "./dashboard-skeleton"
 import { DashboardAlerts } from "./dashboard-alerts"
 import { DashboardBalanceCard } from "./dashboard-balance-card"
 import { DashboardMonthlyBudget } from "./dashboard-monthly-budget"
@@ -31,11 +32,7 @@ export function DashboardContent() {
 	}
 
 	if (dashboardQuery.isLoading) {
-		return (
-			<div className="flex items-center justify-center min-h-[400px]">
-				<Spinner size="lg" label="Carregando dashboard..." />
-			</div>
-		)
+		return <DashboardSkeleton />
 	}
 
 	if (error) {
