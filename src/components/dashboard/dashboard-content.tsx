@@ -155,7 +155,16 @@ export function DashboardContent() {
 		data.goals.some((goal) => goal.kind === "DEBT")
 			? "DEBT"
 			: "INVESTMENT")
-	const visibleGoals = data?.goals.filter((goal) => goal.kind === goalKind) ?? []
+	const [showAllGoals, setShowAllGoals] = useState(false)
+	const kindGoals = data?.goals.filter((goal) => goal.kind === goalKind) ?? []
+	const isGoalDone = (goal: { currentCents: number; targetCents: number }) =>
+		goal.targetCents > 0 && goal.currentCents >= goal.targetCents
+	// Open goals first; completed ones stay visible after them.
+	const visibleGoals = [
+		...kindGoals.filter((goal) => !isGoalDone(goal)),
+		...kindGoals.filter(isGoalDone),
+	]
+	const shownGoals = showAllGoals ? visibleGoals : visibleGoals.slice(0, 3)
 	const monthLabel = new Intl.DateTimeFormat("pt-BR", {
 		month: "long",
 		year: "numeric",
@@ -314,7 +323,7 @@ export function DashboardContent() {
 								<div
 									className={`${styles.goals} ${goalKind === "DEBT" ? styles.debtGoals : ""}`}
 								>
-									{visibleGoals.slice(0, 3).map((goal) => {
+									{shownGoals.map((goal) => {
 										const percentage =
 											goal.targetCents > 0
 												? Math.max(
@@ -369,7 +378,11 @@ export function DashboardContent() {
 														de {formatCurrency(goal.targetCents)}
 													</p>
 													<span className={styles.percentage}>
-														{percentage}%
+														{isGoalDone(goal)
+															? goal.kind === "DEBT"
+																? "Quitada"
+																: "Meta atingida"
+															: `${percentage}%`}
 													</span>
 												</div>
 												<ArrowRight
@@ -404,6 +417,17 @@ export function DashboardContent() {
 										<ArrowRight size={16} />
 									</Link>
 								</div>
+							)}
+							{visibleGoals.length > 3 && (
+								<button
+									type="button"
+									className={styles.textLink}
+									onClick={() => setShowAllGoals((value) => !value)}
+								>
+									{showAllGoals
+										? "Mostrar menos"
+										: `Ver todas (${visibleGoals.length})`}
+								</button>
 							)}
 							{visibleGoals.length > 0 && (
 								<p className={styles.goalNote}>
