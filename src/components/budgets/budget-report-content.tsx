@@ -1,10 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { cn, Input, Spinner } from "@nextui-org/react"
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Minus } from "lucide-react"
 import { getBudgetReport } from "@/features/budgets"
 import { getMonthlySavings } from "@/features/reports"
+import { queryKeys, unwrap } from "@/lib/queries"
 import { useReportPeriod } from "@/components/reports/use-report-period"
 import type { BudgetGroupType, BudgetReport } from "@/lib/engines/budget-report"
 import type { MonthlySavingsResult } from "@/lib/engines/monthly-savings"
@@ -17,25 +19,26 @@ const reportTypes = ["INCOME", "ESSENTIAL", "LIFESTYLE", "INVESTMENT"] as const
 
 export function BudgetReportContent() {
 	const { year, month, periodParam, setPeriod } = useReportPeriod()
-	const [report, setReport] = useState<BudgetReport | null>(null)
-	const [savings, setSavings] = useState<MonthlySavingsResult | null>(null)
-	const [loading, setLoading] = useState(true)
+	const reportQuery = useQuery({
+		queryKey: queryKeys.budgetReport(year, month),
+		queryFn: async () => unwrap(await getBudgetReport(year, month)).report,
+		staleTime: 60 * 1000,
+	})
+	const savingsQuery = useQuery({
+		queryKey: ["monthly-savings", year, month],
+		queryFn: async () => unwrap(await getMonthlySavings(year, month)).savings,
+		staleTime: 60 * 1000,
+	})
+	const report: BudgetReport | null = reportQuery.data ?? null
+	const savings: MonthlySavingsResult | null = savingsQuery.data ?? null
+	const loading = reportQuery.isPending
+	useEffect(() => {
+		if (reportQuery.isError) toast.error(reportQuery.error.message)
+	}, [reportQuery.isError, reportQuery.error])
 	const [expandedTypes, setExpandedTypes] = useState<Set<BudgetGroupType>>(
 		new Set(),
 	)
 	const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
-	useEffect(() => {
-		setLoading(true)
-		Promise.all([
-			getBudgetReport(year, month),
-			getMonthlySavings(year, month),
-		]).then(([reportResult, savingsResult]) => {
-			if (reportResult.success) setReport(reportResult.report)
-			else toast.error(reportResult.error)
-			if (savingsResult.success) setSavings(savingsResult.savings)
-			setLoading(false)
-		})
-	}, [year, month])
 	if (loading)
 		return (
 			<div className="flex min-h-64 items-center justify-center">

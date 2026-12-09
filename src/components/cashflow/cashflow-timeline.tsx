@@ -1,12 +1,14 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import {
 	Spinner,
 	Button,
 } from "@nextui-org/react"
 import { getCashflowProjection } from "@/features/cashflow"
-import { formatCurrency, type CashflowProjection } from "@/types/finance"
+import { queryKeys, unwrap } from "@/lib/queries"
+import { formatCurrency } from "@/types/finance"
 import {
 	AlertTriangle,
 	Calendar,
@@ -19,29 +21,16 @@ import { CashflowProjectionAlerts } from "./cashflow-projection-alerts"
 import { CashflowProjectionSummary } from "./cashflow-projection-summary"
 
 export function CashflowTimeline() {
-	const [projection, setProjection] = useState<CashflowProjection | null>(null)
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
 	const [days, setDays] = useState(30)
-
-	useEffect(() => {
-		loadProjection()
-	}, [days])
-
-	const loadProjection = async () => {
-		setLoading(true)
-		setError(null)
-
-		const result = await getCashflowProjection(days)
-
-		if (result.success) {
-			setProjection(result.projection)
-		} else {
-			setError(result.error)
-		}
-
-		setLoading(false)
-	}
+	const projectionQuery = useQuery({
+		queryKey: queryKeys.cashflow(days),
+		queryFn: async () => unwrap(await getCashflowProjection(days)).projection,
+		staleTime: 60 * 1000,
+	})
+	const projection = projectionQuery.data ?? null
+	const loading = projectionQuery.isPending
+	const error = projectionQuery.isError ? projectionQuery.error.message : null
+	const loadProjection = () => void projectionQuery.refetch()
 
 	const isToday = (date: Date) => {
 		const today = new Date()

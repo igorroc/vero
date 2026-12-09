@@ -1,30 +1,24 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { Button, Spinner } from "@nextui-org/react"
 import { ArrowLeft, Landmark } from "lucide-react"
-import { getAccountStatement, type AccountStatement } from "@/features/accounts"
+import { getAccountStatement } from "@/features/accounts"
+import { queryKeys, unwrap } from "@/lib/queries"
 import { formatCurrency } from "@/types/finance"
 import { AccountStatementDay } from "./account-statement-day"
 
 export function AccountStatementContent({ accountId }: { accountId: string }) {
-	const [statement, setStatement] = useState<AccountStatement | null>(null)
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
-
-	const loadStatement = async () => {
-		setLoading(true)
-		setError(null)
-		const result = await getAccountStatement(accountId)
-		if (result.success) setStatement(result.statement)
-		else setError(result.error)
-		setLoading(false)
-	}
-
-	useEffect(() => {
-		loadStatement()
-	}, [accountId])
+	const statementQuery = useQuery({
+		queryKey: queryKeys.accountStatement(accountId),
+		queryFn: async () =>
+			unwrap(await getAccountStatement(accountId)).statement,
+		staleTime: 60 * 1000,
+	})
+	const statement = statementQuery.data ?? null
+	const loading = statementQuery.isPending
+	const error = statementQuery.isError ? statementQuery.error.message : null
 
 	if (loading)
 		return (
