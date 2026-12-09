@@ -19,8 +19,42 @@ model InvestmentPlan {
     endDate         DateTime?
     isActive        Boolean             @default(true)
 
+    // Goal of the plan (e.g. emergency fund of 60k). Both optional so existing
+    // plans keep working as simple recurring contributions.
+    // - targetAmount + targetDate: the app computes the contribution needed per month.
+    // - targetAmount only: the app computes how long the planned `amount` takes to reach it.
+    targetAmount    Int? // In cents
+    targetDate      DateTime?
+    // Amount already saved for this plan before it was registered in the app.
+    startingBalance Int                 @default(0) // In cents
+
+    movements InvestmentMovement[]
+
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
     @@index([userId])
+}
+
+enum InvestmentMovementKind {
+    CONTRIBUTION // Money moved into the plan (aporte)
+    WITHDRAWAL // Money taken out of the plan (resgate)
+    YIELD // Earnings or balance adjustment (juros/rendimento)
+}
+
+// Ledger of a plan, like DebtPayment is for debts. Every movement is backed by an
+// Event, so account balances keep being "initial balance + confirmed events".
+// Plan balance = startingBalance + contributions + yields - withdrawals.
+model InvestmentMovement {
+    id      String                 @id @default(cuid())
+    planId  String
+    plan    InvestmentPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+    eventId String                 @unique
+    event   Event                  @relation(fields: [eventId], references: [id], onDelete: Restrict)
+    kind    InvestmentMovementKind
+    amount  Int // In cents, always positive; the kind defines the effect on the plan
+
+    createdAt DateTime @default(now())
+
+    @@index([planId, kind])
 }
