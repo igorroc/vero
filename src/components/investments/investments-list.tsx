@@ -1,11 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import {
-	Button,
-	Spinner,
-	useDisclosure,
-} from "@nextui-org/react"
+import Link from "next/link"
+import { Button, useDisclosure } from "@nextui-org/react"
 import {
 	getInvestmentPlans,
 	createInvestmentPlan,
@@ -18,11 +15,20 @@ import {
 	getAccountBalances,
 	type AccountWithBalance,
 } from "@/features/accounts"
-import { formatCurrency } from "@/types/finance"
+import { getNetWorthSummary } from "@/features/goals"
+import {
+	dateFromInput,
+	formatCurrency,
+	formatDateInput,
+	type NetWorthSummary,
+} from "@/types/finance"
+import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
 import { toast } from "react-toastify"
 import { Plus, TrendingUp, PiggyBank, AlertTriangle } from "lucide-react"
 import { StatCard } from "@/components/ui/stat-card"
 import { InvestmentPlanCard } from "./investment-plan-card"
+import { InvestmentPlanDeleteModal } from "./investment-plan-delete-modal"
+import { InvestmentsListSkeleton } from "./investments-skeleton"
 import {
 	InvestmentPlanCreationModal,
 	type InvestmentPlanCreationFormData,
@@ -33,6 +39,11 @@ import type { InvestmentPlan } from "@prisma/client"
 export function InvestmentsList() {
 	const [plans, setPlans] = useState<InvestmentPlanWithAccount[]>([])
 	const [accounts, setAccounts] = useState<AccountWithBalance[]>([])
+	const [totalBalance, setTotalBalance] = useState<number | null>(null)
+	const [goal, setGoal] = useState<NetWorthSummary | null>(null)
+	const [planToDelete, setPlanToDelete] =
+		useState<InvestmentPlanWithAccount | null>(null)
+	const [deleting, setDeleting] = useState(false)
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
 	const { isOpen, onOpen, onClose } = useDisclosure()
@@ -43,7 +54,7 @@ export function InvestmentsList() {
 		amount: "",
 		frequency: "MONTHLY" as "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "YEARLY",
 		dayOfExecution: "1",
-		startDate: new Date().toISOString().split("T")[0],
+		startDate: formatDateInput(new Date()),
 		endDate: "",
 	})
 
@@ -58,6 +69,7 @@ export function InvestmentsList() {
 		// Load accounts (investment accounts)
 		const accountsResult = await getAccountBalances()
 		if (accountsResult.success) {
+			setTotalBalance(accountsResult.totalBalance)
 			setAccounts(
 				accountsResult.accounts.filter((a) => a.type === "INVESTMENT"),
 			)
@@ -74,6 +86,10 @@ export function InvestmentsList() {
 				}))
 			}
 		}
+
+		// Load net worth goal (optional): used for warnings and the summary card
+		const goalResult = await getNetWorthSummary()
+		setGoal(goalResult.success ? goalResult.summary : null)
 
 		// Load plans
 		const plansResult = await getInvestmentPlans()
@@ -92,16 +108,30 @@ export function InvestmentsList() {
 			return
 		}
 
+		const day = parseInt(formData.dayOfExecution)
+		if (!isValidDayOfExecution(formData.frequency, day)) {
+			toast.error(
+				formData.frequency === "WEEKLY" || formData.frequency === "BIWEEKLY"
+					? "O dia da semana deve estar entre 1 e 7"
+					: "O dia do mês deve estar entre 1 e 31",
+			)
+			return
+		}
+		if (formData.endDate && formData.endDate < formData.startDate) {
+			toast.error("A data de término deve ser posterior à data de início")
+			return
+		}
+
 		setFormLoading(true)
 
 		const input: CreateInvestmentPlanInput = {
 			accountId: formData.accountId,
 			name: formData.name,
-			amount: parseFloat(formData.amount),
+			amount: parseFloat(formData.amount.replace(",", ".")),
 			frequency: formData.frequency,
-			dayOfExecution: parseInt(formData.dayOfExecution),
-			startDate: new Date(formData.startDate),
-			endDate: formData.endDate ? new Date(formData.endDate) : null,
+			dayOfExecution: day,
+			startDate: dateFromInput(formData.startDate),
+			endDate: formData.endDate ? dateFromInput(formData.endDate) : null,
 		}
 
 		const result = await createInvestmentPlan(input)
@@ -116,7 +146,7 @@ export function InvestmentsList() {
 				amount: "",
 				frequency: "MONTHLY",
 				dayOfExecution: "1",
-				startDate: new Date().toISOString().split("T")[0],
+				startDate: formatDateInput(new Date()),
 				endDate: "",
 			})
 		} else {
@@ -140,32 +170,18 @@ export function InvestmentsList() {
 		}
 	}
 
-	const handleDelete = async (planId: string) => {
-		if (!confirm("Tem certeza que deseja excluir este plano de investimento?"))
-			return
-
-		const result = await deleteInvestmentPlan(planId)
+	const handleConfirmDelete = async () => {
+		if (!planToDelete) return
+		setDeleting(true)
+		const result = await deleteInvestmentPlan(planToDelete.id)
 		if (result.success) {
 			toast.success("Plano excluído")
+			setPlanToDelete(null)
 			loadData()
 		} else {
 			toast.error(result.error)
 		}
-	}
-
-	const getFrequencyLabel = (freq: string) => {
-		switch (freq) {
-			case "WEEKLY":
-				return "Semanal"
-			case "BIWEEKLY":
-				return "Quinzenal"
-			case "MONTHLY":
-				return "Mensal"
-			case "YEARLY":
-				return "Anual"
-			default:
-				return freq
-		}
+		setDeleting(false)
 	}
 
 	// Calculate totals
@@ -173,13 +189,11 @@ export function InvestmentsList() {
 		.filter((p) => p.isActive)
 		.reduce((sum, plan) => sum + getMonthlyInvestmentAmount(plan), 0)
 
-	if (loading) {
-		return (
-			<div className="flex items-center justify-center min-h-[400px]">
-				<Spinner size="lg" label="Carregando planos de investimento..." />
-			</div>
-		)
-	}
+	if (loading) return <InvestmentsListSkeleton />
+
+	const missingMonthly = goal
+		? goal.requiredMonthlyInvestment - totalMonthlyInvestment
+		: 0
 
 	return (
 		<div className="space-y-6">
@@ -192,13 +206,33 @@ export function InvestmentsList() {
 					icon={TrendingUp}
 					variant="info"
 				/>
-				<StatCard
-					title="Investimento Mensal"
-					value={formatCurrency(totalMonthlyInvestment)}
-					subtitle="Total em planos ativos"
-					icon={PiggyBank}
-					variant="default"
-				/>
+				{goal ? (
+					<StatCard
+						title="Aporte mensal necessário"
+						value={formatCurrency(goal.requiredMonthlyInvestment)}
+						subtitle={
+							goal.status === "ACHIEVED"
+								? "Meta de patrimônio atingida"
+								: missingMonthly > 0
+									? `Seus planos somam ${formatCurrency(totalMonthlyInvestment)} por mês: faltam ${formatCurrency(missingMonthly)}`
+									: `Seus planos somam ${formatCurrency(totalMonthlyInvestment)} por mês: meta coberta`
+						}
+						icon={PiggyBank}
+						variant={
+							goal.status === "ACHIEVED" || missingMonthly <= 0
+								? "positive"
+								: "warning"
+						}
+					/>
+				) : (
+					<StatCard
+						title="Investimento Mensal"
+						value={formatCurrency(totalMonthlyInvestment)}
+						subtitle="Total em planos ativos"
+						icon={PiggyBank}
+						variant="default"
+					/>
+				)}
 			</div>
 
 			{/* No investment accounts warning */}
@@ -216,13 +250,27 @@ export function InvestmentsList() {
 								Crie uma conta de investimento primeiro para configurar planos
 								de investimento.
 							</p>
+							<Link
+								href="/accounts"
+								className="mt-2 inline-block text-sm font-medium text-primary"
+							>
+								Ir para Contas
+							</Link>
 						</div>
 					</div>
 				</div>
 			)}
 
 			{/* Header */}
-			<div className="flex justify-end">
+			<div className="flex items-center justify-between gap-3">
+				<div>
+					<h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+						Seus planos
+					</h2>
+					<p className="text-xs text-slate-500">
+						{plans.length} {plans.length === 1 ? "plano" : "planos"}
+					</p>
+				</div>
 				<Button
 					color="primary"
 					onPress={onOpen}
@@ -262,9 +310,9 @@ export function InvestmentsList() {
 						<InvestmentPlanCard
 							key={plan.id}
 							plan={plan}
-							getFrequencyLabel={getFrequencyLabel}
+							totalMonthly={totalMonthlyInvestment}
 							onToggleActive={handleToggleActive}
-							onDelete={handleDelete}
+							onDelete={setPlanToDelete}
 						/>
 					))}
 				</div>
@@ -278,6 +326,14 @@ export function InvestmentsList() {
 				setFormData={setFormData}
 				onCreate={handleCreate}
 				isLoading={formLoading}
+				goalTarget={goal?.targetNetWorth ?? null}
+				totalBalance={totalBalance}
+			/>
+			<InvestmentPlanDeleteModal
+				planName={planToDelete?.name ?? null}
+				isLoading={deleting}
+				onClose={() => setPlanToDelete(null)}
+				onConfirm={handleConfirmDelete}
 			/>
 		</div>
 	)

@@ -10,25 +10,37 @@ import {
 } from "@nextui-org/react"
 import { MoreVertical } from "lucide-react"
 import { formatCurrency } from "@/types/finance"
+import {
+	getMonthlyEquivalent,
+	investmentFrequencyLabels,
+} from "@/lib/engines/investment-plan"
 import type { InvestmentPlanWithAccount } from "./investment-plan-types"
 
 interface InvestmentPlanCardProps {
 	plan: InvestmentPlanWithAccount
-	getFrequencyLabel: (frequency: string) => string
+	/** Total mensal dos planos ativos, para calcular a participação do plano. */
+	totalMonthly: number
 	onToggleActive: (plan: InvestmentPlanWithAccount) => void
-	onDelete: (planId: string) => void
+	onDelete: (plan: InvestmentPlanWithAccount) => void
 }
 
 export function InvestmentPlanCard({
 	plan,
-	getFrequencyLabel,
+	totalMonthly,
 	onToggleActive,
 	onDelete,
 }: InvestmentPlanCardProps) {
+	const labels = investmentFrequencyLabels[plan.frequency]
+	const monthly = getMonthlyEquivalent(plan.amount, plan.frequency)
+	const share =
+		plan.isActive && totalMonthly > 0
+			? Math.round((monthly / totalMonthly) * 100)
+			: null
+
 	return (
 		<div className={`modern-card p-4 ${!plan.isActive ? "opacity-60" : ""}`}>
-			<div className="flex items-center justify-between">
-				<div className="space-y-1">
+			<div className="flex items-center justify-between gap-3">
+				<div className="min-w-0 space-y-1">
 					<div className="flex items-center gap-2">
 						<span className="text-lg font-semibold text-slate-900 dark:text-white">
 							{plan.name}
@@ -42,9 +54,13 @@ export function InvestmentPlanCard({
 					<div className="flex items-center gap-2 text-sm text-slate-500">
 						<span>{plan.account.name}</span>
 						<span>|</span>
-						<span>{getFrequencyLabel(plan.frequency)}</span>
+						<span>{labels.name}</span>
 						<span>|</span>
-						<span>Dia {plan.dayOfExecution}</span>
+						<span>
+							{plan.frequency === "WEEKLY" || plan.frequency === "BIWEEKLY"
+								? `Dia da semana ${plan.dayOfExecution}`
+								: `Dia ${plan.dayOfExecution}`}
+						</span>
 					</div>
 				</div>
 				<div className="flex items-center gap-4">
@@ -52,9 +68,17 @@ export function InvestmentPlanCard({
 						<p className="text-xl font-bold text-purple-600">
 							{formatCurrency(plan.amount)}
 						</p>
-						<p className="text-xs text-slate-500">
-							por {getFrequencyLabel(plan.frequency).toLowerCase()}
-						</p>
+						<p className="text-xs text-slate-500">por {labels.per}</p>
+						{plan.frequency !== "MONTHLY" && (
+							<p className="text-xs text-slate-500">
+								≈ {formatCurrency(monthly)} por mês
+							</p>
+						)}
+						{share !== null && (
+							<p className="text-xs text-slate-400">
+								{share}% do total mensal
+							</p>
+						)}
 					</div>
 					<Dropdown>
 						<DropdownTrigger>
@@ -75,7 +99,7 @@ export function InvestmentPlanCard({
 								key="delete"
 								className="text-danger"
 								color="danger"
-								onPress={() => onDelete(plan.id)}
+								onPress={() => onDelete(plan)}
 							>
 								Excluir
 							</DropdownItem>
