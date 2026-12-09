@@ -203,14 +203,17 @@ Automatize e acompanhe seus aportes em investimentos.
 - Valor do aporte
 - Frequência (semanal, quinzenal, mensal, anual)
 - Dia de execução
-- Data de início e término (opcional)
+- Data de início
+- Meta do plano (opcional), data alvo (opcional) e saldo já acumulado
 
 #### Funcionalidades
 
-- Visualizar planos ativos e pausados
-- Pausar/ativar planos
-- Ver total de investimento mensal
-- Excluir planos
+- Visualizar planos ativos e pausados, com saldo, progresso e métricas
+- Registrar aportes pelo plano ou pelo formulário de lançamento (transferência para a conta do plano)
+- Aportes com data futura ficam agendados e entram no saldo quando confirmados
+- Ver quanto aportar por mês (meta com data alvo) ou em quanto tempo chega à meta (só meta)
+- Resumo no topo: saldo nos planos, aportes do mês e aporte mensal necessário
+- Editar, pausar/ativar e excluir planos
 
 > Os planos ainda não geram lançamentos nem são incluídos nas projeções de fluxo de caixa e limite diário.
 
@@ -368,12 +371,13 @@ Todos os valores são armazenados como **inteiros em centavos** para evitar prob
 - ❌ Notificações proativas de estouro de orçamento
 - ❌ Metas de economia
 
-#### Meta de Patrimônio Líquido
+#### Metas dos Planos de Investimento
 
-- ✅ Interface para definir meta de patrimônio
-- ✅ Acompanhamento do progresso da meta
-- ❌ Projeção de quando atingirá a meta
-- ❌ Cálculo de quanto precisa investir por mês
+- ✅ Meta (e data alvo opcional) por plano de investimento
+- ✅ Acompanhamento do progresso da meta pelo saldo do plano
+- ✅ Estimativa de quando atingirá a meta com o aporte planejado
+- ✅ Cálculo de quanto precisa investir por mês para chegar na data alvo
+- ℹ️ A antiga meta de patrimônio líquido foi removida; as metas dos planos aparecem em "Minhas metas" na dashboard
 
 #### Notificações
 
@@ -448,10 +452,9 @@ Todos os valores são armazenados como **inteiros em centavos** para evitar prob
 
 | Funcionalidade     | Status     | Observação                                                                     |
 | ------------------ | ---------- | ------------------------------------------------------------------------------ |
-| Meta de Patrimônio | 🟡 Parcial | Interface e progresso existem; projeções e aporte mensal ainda não            |
 | Notificações       | 🟡 Parcial | Actions e modelo existem, sem tarefa periódica ou interface                    |
 | Recorrência        | 🟡 Parcial | Motor e projeções existem; configuração na interface está pendente             |
-| Planos de investimento | 🟡 Parcial | Cadastro existe; aportes e integração às projeções estão pendentes        |
+| Planos de investimento | 🟡 Parcial | Meta, aportes manuais e progresso existem; resgates, juros e aportes automáticos estão pendentes |
 | Dark Mode          | 🟡 Parcial | CSS preparado, sem toggle                                                      |
 
 ---

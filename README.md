@@ -10,7 +10,7 @@ Vero is a future-oriented personal financial planning platform. It organizes acc
 - Cash-flow timelines for 30, 60, or 90 days.
 - Category budgets and budget/spending reports.
 - Debts, installments, and payments.
-- Net-worth goals and investment plans.
+- Investment plans with goals, contributions and progress.
 - Session-based authentication, safety-buffer, and planning-horizon settings.
 - Stripe subscription foundation, commercial catalog, and an initial Super Admin panel.
 
