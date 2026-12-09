@@ -1,4 +1,11 @@
 export {
+	correctDebtPayment,
+	previewDebtPaymentChange,
+	type CorrectDebtPaymentInput,
+	type DebtPaymentChangeSummary,
+	type PreviewDebtPaymentChangeResult,
+} from "./debt-corrections"
+export {
 	createDebt,
 	generateDebtInstallments,
 	getDebt,

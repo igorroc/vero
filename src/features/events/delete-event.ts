@@ -22,10 +22,18 @@ export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
 				id: eventId,
 				userId: user.id,
 			},
+			select: { id: true, debtPayment: { select: { id: true } } },
 		})
 
 		if (!existing) {
 			return { success: false, error: "Event not found" }
+		}
+		if (existing.debtPayment) {
+			return {
+				success: false,
+				error:
+					"Este lançamento é um pagamento de dívida. Para removê-lo, exclua a dívida pela tela de Dívidas e escolha excluir os pagamentos.",
+			}
 		}
 
 		await prisma.event.delete({
