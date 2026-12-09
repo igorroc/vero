@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import {
+	invalidateFinanceData,
+	useDebtList,
+	useInvestmentPlans,
+} from "@/lib/queries"
 import {
 	Modal,
 	ModalContent,
@@ -19,9 +24,8 @@ import {
 	createTransfer,
 	type CreateEventInput,
 } from "@/features/events"
-import { getDebts, registerDebtPayment } from "@/features/debts"
+import { registerDebtPayment } from "@/features/debts"
 import {
-	getInvestmentPlans,
 	registerInvestmentContribution,
 } from "@/features/investments"
 import type { Event } from "@prisma/client"
@@ -100,16 +104,7 @@ export function EventForm({
 		}
 		wasOpen.current = isOpen
 	}, [debtLink.enabled, planLink.enabled, formData, isOpen, setFormData])
-	const debtsQuery = useQuery({
-		queryKey: ["debts"],
-		queryFn: async () => {
-			const result = await getDebts()
-			if (!result.success) throw new Error(result.error)
-			return result.debts
-		},
-		enabled: isOpen && formData.type === "EXPENSE",
-		staleTime: 60 * 1000,
-	})
+	const debtsQuery = useDebtList(isOpen && formData.type === "EXPENSE")
 	const payableDebts = getPayableDebts(debtsQuery.data ?? [])
 	const canLinkDebt = formData.type === "EXPENSE" && payableDebts.length > 0
 	const linkActive = canLinkDebt && debtLink.enabled
@@ -117,16 +112,9 @@ export function EventForm({
 		? payableDebts.find((debt) => debt.id === debtLink.debtId)
 		: undefined
 	const todayInput = formatDateInput(new Date())
-	const plansQuery = useQuery({
-		queryKey: ["investment-plans"],
-		queryFn: async () => {
-			const result = await getInvestmentPlans()
-			if (!result.success) throw new Error(result.error)
-			return result.plans
-		},
-		enabled: isOpen && formData.type === "INVESTMENT",
-		staleTime: 60 * 1000,
-	})
+	const plansQuery = useInvestmentPlans(
+		isOpen && formData.type === "INVESTMENT",
+	)
 	const contributablePlans = getContributablePlans(plansQuery.data ?? [])
 	const canLinkPlan =
 		formData.type === "INVESTMENT" && contributablePlans.length > 0
@@ -255,7 +243,7 @@ export function EventForm({
 						: `Aporte agendado em ${linkedPlan.name}`,
 				)
 				if (result.warning) toast.warning(result.warning)
-				void queryClient.invalidateQueries({ queryKey: ["investment-plans"] })
+				void invalidateFinanceData(queryClient, { events: false })
 				onSuccess(result.event, optimisticEventId)
 				setPlanLink(emptyInvestmentLink)
 				setFormData({ ...formData, description: "", amount: "" })
@@ -309,7 +297,7 @@ export function EventForm({
 						linkedDebt.outstandingAmount - amountCents,
 					)} em aberto`,
 				)
-				void queryClient.invalidateQueries({ queryKey: ["debts"] })
+				void invalidateFinanceData(queryClient, { events: false })
 				onSuccess(result.event, optimisticEventId)
 				setDebtLink(emptyDebtLink)
 				setFormData({ ...formData, categoryId: "", description: "", amount: "" })
@@ -350,6 +338,7 @@ export function EventForm({
 			if (result.success) {
 				toast.success("Transferência criada com sucesso")
 				if (result.warning) toast.warning(result.warning)
+				void invalidateFinanceData(queryClient, { events: false })
 				onSuccess(result.event, optimisticEventId)
 				setFormData({ ...formData, description: "", amount: "" })
 				if (!createAnother) {
@@ -395,7 +384,8 @@ export function EventForm({
 
 		if (result.success) {
 			toast.success("Evento criado com sucesso")
-			onSuccess(result.event, optimisticEventId)
+			void invalidateFinanceData(queryClient, { events: false })
+				onSuccess(result.event, optimisticEventId)
 			setFormData({ ...formData, description: "", amount: "" })
 			if (!createAnother) {
 				setCreateAnother(false)

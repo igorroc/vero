@@ -109,9 +109,12 @@ export function invalidateCategories(queryClient: QueryClient) {
  * mutação financeira para que dashboard, contas, dívidas e investimentos
  * nunca mostrem dados velhos.
  */
-export function invalidateFinanceData(queryClient: QueryClient) {
+export function invalidateFinanceData(
+	queryClient: QueryClient,
+	options: { events?: boolean } = {},
+) {
 	const keys = [
-		queryKeys.events,
+		...(options.events === false ? [] : [queryKeys.events]),
 		queryKeys.accountBalances,
 		queryKeys.debts,
 		queryKeys.investmentPlans,

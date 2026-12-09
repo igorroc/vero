@@ -7,8 +7,11 @@ import { Button } from "@nextui-org/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Sparkles } from "lucide-react"
 import { toast } from "react-toastify"
-import { getAccountBalances } from "@/features/accounts"
-import { getCategories } from "@/features/categories"
+import {
+	invalidateFinanceData,
+	useAccountBalances,
+	useCategories,
+} from "@/lib/queries"
 import { EventForm } from "@/components/events/event-form"
 import { ChatPanel } from "./chat-panel"
 
@@ -27,24 +30,8 @@ export function AssistantWidget({ userName }: { userName: string }) {
 	const showChatEntry = !isAssistantPage
 	const queryClient = useQueryClient()
 
-	const accountsQuery = useQuery({
-		queryKey: ["account-balances"],
-		queryFn: async () => {
-			const result = await getAccountBalances()
-			if (!result.success) throw new Error(result.error)
-			return result.accounts
-		},
-		staleTime: 5 * 60 * 1000,
-	})
-	const categoriesQuery = useQuery({
-		queryKey: ["categories"],
-		queryFn: async () => {
-			const result = await getCategories()
-			if (!result.success) throw new Error(result.error)
-			return result.categories
-		},
-		staleTime: 5 * 60 * 1000,
-	})
+	const accountsQuery = useAccountBalances()
+	const categoriesQuery = useCategories()
 	const accounts = accountsQuery.data ?? []
 	const categories = categoriesQuery.data ?? []
 	const dataReady = accountsQuery.isSuccess && categoriesQuery.isSuccess
@@ -52,9 +39,7 @@ export function AssistantWidget({ userName }: { userName: string }) {
 	function handleEventSuccess() {
 		toast.success("Lançamento criado")
 		setEventOpen(false)
-		void queryClient.invalidateQueries({ queryKey: ["events"] })
-		void queryClient.invalidateQueries({ queryKey: ["account-balances"] })
-		void queryClient.invalidateQueries({ queryKey: ["dashboard-data"] })
+		void invalidateFinanceData(queryClient)
 	}
 
 	return (
