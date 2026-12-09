@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
-import { getAccountBalances } from "@/features/accounts"
+import { getAccountBalances, type AccountWithBalance } from "@/features/accounts"
 import { getCategories, getCategoryGroups } from "@/features/categories"
 import { getDebt, getDebts } from "@/features/debts"
 import { getInvestmentPlans } from "@/features/investments"
@@ -37,11 +37,12 @@ export function unwrap<T extends { success: boolean }>(
 	return result as Extract<T, { success: true }>
 }
 
-export function useAccountBalances() {
+export function useAccountBalances(initialData?: AccountWithBalance[]) {
 	return useQuery({
 		queryKey: queryKeys.accountBalances,
 		queryFn: async () => unwrap(await getAccountBalances()).accounts,
 		staleTime: QUERY_STALE_TIME,
+		initialData,
 	})
 }
 

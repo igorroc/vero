@@ -2,7 +2,9 @@
 
 import { useState } from "react"
 import { Sidebar } from "./sidebar"
-import { Header, type HeaderAccountBalance } from "./header"
+import { Header } from "./header"
+import type { AccountWithBalance } from "@/features/accounts"
+import { useAccountBalances } from "@/lib/queries"
 import { BottomNav } from "./bottom-nav"
 import { SessionView } from "@/lib/session-view-types"
 
@@ -10,7 +12,7 @@ interface AppLayoutProps {
 	children: React.ReactNode
 	userName?: string
 	userEmail?: string
-	accounts: HeaderAccountBalance[]
+	accounts: AccountWithBalance[]
 	isSuperAdmin: boolean
 	sessionView: SessionView
 }
@@ -19,10 +21,12 @@ export function AppLayout({
 	children,
 	userName,
 	userEmail,
-	accounts,
+	accounts: initialAccounts,
 	isSuperAdmin,
 	sessionView,
 }: AppLayoutProps) {
+	// Os saldos do cabeçalho acompanham o cache: mutações os invalidam.
+	const accounts = useAccountBalances(initialAccounts).data ?? initialAccounts
 	const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
 	return (
