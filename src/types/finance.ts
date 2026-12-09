@@ -269,22 +269,6 @@ export interface SpendingLimitBreakdown {
 // ============================================
 
 /**
- * Net worth calculation result
- */
-export interface NetWorthSummary {
-	currentNetWorth: Cents
-	targetNetWorth: Cents
-	targetDate: Date
-	monthsRemaining: number
-	requiredMonthlyInvestment: Cents
-	currentMonthlyInvestment: Cents
-	isOnTrack: boolean
-	status: "ACHIEVED" | "ON_TRACK" | "BEHIND"
-	projectedNetWorth: Cents // At target date given current pace
-	gap: Cents // Positive = ahead, negative = behind
-}
-
-/**
  * Account balance breakdown
  */
 export interface AccountBalance {
