@@ -279,6 +279,7 @@ export interface NetWorthSummary {
 	requiredMonthlyInvestment: Cents
 	currentMonthlyInvestment: Cents
 	isOnTrack: boolean
+	status: "ACHIEVED" | "ON_TRACK" | "BEHIND"
 	projectedNetWorth: Cents // At target date given current pace
 	gap: Cents // Positive = ahead, negative = behind
 }

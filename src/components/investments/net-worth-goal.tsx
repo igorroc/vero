@@ -18,7 +18,15 @@ import {
 	setNetWorthGoal,
 	type SetNetWorthGoalInput,
 } from "@/features/goals"
-import { formatCurrency, type NetWorthSummary } from "@/types/finance"
+import {
+	centsToDollars,
+	dateFromInput,
+	formatCurrency,
+	formatDateInput,
+	type NetWorthSummary,
+} from "@/types/finance"
+import { getNetWorthProgressPercent } from "@/lib/engines/investment-plan"
+import { NetWorthGoalSkeleton } from "./investments-skeleton"
 import { toast } from "react-toastify"
 import { Target, TrendingUp, Edit3 } from "lucide-react"
 
@@ -62,7 +70,7 @@ export function NetWorthGoalCard() {
 
 		const input: SetNetWorthGoalInput = {
 			targetAmount: parseFloat(formData.targetAmount),
-			targetDate: new Date(formData.targetDate),
+			targetDate: dateFromInput(formData.targetDate),
 		}
 
 		const result = await setNetWorthGoal(input)
@@ -85,12 +93,16 @@ export function NetWorthGoalCard() {
 		})
 	}
 
-	if (loading) {
-		return (
-			<div className="modern-card p-6 text-center">
-				<p className="text-slate-500">Carregando meta...</p>
-			</div>
-		)
+	if (loading) return <NetWorthGoalSkeleton />
+
+	const openEdit = () => {
+		if (summary) {
+			setFormData({
+				targetAmount: String(centsToDollars(summary.targetNetWorth)),
+				targetDate: formatDateInput(new Date(summary.targetDate)),
+			})
+		}
+		onOpen()
 	}
 
 	if (noGoal) {
@@ -161,10 +173,11 @@ export function NetWorthGoalCard() {
 
 	if (!summary) return null
 
-	const progressPercent = Math.min(
-		100,
-		(summary.currentNetWorth / summary.targetNetWorth) * 100,
+	const progressPercent = getNetWorthProgressPercent(
+		summary.currentNetWorth,
+		summary.targetNetWorth,
 	)
+	const achieved = summary.status === "ACHIEVED"
 
 	return (
 		<>
@@ -184,9 +197,19 @@ export function NetWorthGoalCard() {
 							variant="flat"
 							size="sm"
 						>
-							{summary.isOnTrack ? "No caminho" : "Atrasado"}
+							{achieved
+								? "Meta atingida"
+								: summary.isOnTrack
+									? "No caminho"
+									: "Atrasado"}
 						</Chip>
-						<Button size="sm" variant="light" isIconOnly onPress={onOpen}>
+						<Button
+							size="sm"
+							variant="light"
+							isIconOnly
+							aria-label="Editar meta de patrimônio"
+							onPress={openEdit}
+						>
 							<Edit3 className="w-4 h-4" />
 						</Button>
 					</div>
@@ -210,10 +233,11 @@ export function NetWorthGoalCard() {
 				{/* Current vs Target */}
 				<div className="grid grid-cols-2 gap-6 mb-6">
 					<div>
-						<p className="text-sm text-slate-500 mb-1">Atual</p>
+						<p className="text-sm text-slate-500 mb-1">Patrimônio atual</p>
 						<p className="text-2xl font-bold text-slate-900 dark:text-white">
 							{formatCurrency(summary.currentNetWorth)}
 						</p>
+						<p className="text-xs text-slate-500">Soma de todas as contas</p>
 					</div>
 					<div>
 						<p className="text-sm text-slate-500 mb-1">Meta</p>
@@ -248,7 +272,9 @@ export function NetWorthGoalCard() {
 									: "text-red-600"
 							}`}
 						>
-							{formatCurrency(summary.requiredMonthlyInvestment)}
+							{achieved
+								? "Não necessário"
+								: formatCurrency(summary.requiredMonthlyInvestment)}
 						</span>
 					</div>
 					<div className="flex justify-between items-center border-t border-slate-200 dark:border-slate-700 pt-3">
@@ -299,6 +325,10 @@ export function NetWorthGoalCard() {
 					>
 						{summary.gap >= 0 ? "+" : ""}
 						{formatCurrency(summary.gap)} vs meta
+					</p>
+					<p className="mt-2 text-xs text-slate-500">
+						Considera o patrimônio atual mais os aportes dos planos ativos, sem
+						rendimento.
 					</p>
 				</div>
 			</div>

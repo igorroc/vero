@@ -6,6 +6,7 @@ import { getAccountBalances } from "@/features/accounts"
 import { getTotalMonthlyInvestment } from "@/features/investments"
 import type { NetWorthGoal } from "@prisma/client"
 import { dollarsToCents, type NetWorthSummary } from "@/types/finance"
+import { getNetWorthStatus } from "@/lib/engines/investment-plan"
 
 // ============================================
 // GET
@@ -165,8 +166,13 @@ export async function getNetWorthSummary(): Promise<GetNetWorthSummaryResult> {
 		const projectedNetWorth =
 			currentNetWorth + currentMonthlyInvestment * monthsRemaining
 
-		// Determine if on track
-		const isOnTrack = projectedNetWorth >= goal.targetAmount
+		// Determine status (already achieved, on track or behind)
+		const status = getNetWorthStatus({
+			current: currentNetWorth,
+			target: goal.targetAmount,
+			projected: projectedNetWorth,
+		})
+		const isOnTrack = status !== "BEHIND"
 
 		// Calculate gap
 		const gap = projectedNetWorth - goal.targetAmount
@@ -179,6 +185,7 @@ export async function getNetWorthSummary(): Promise<GetNetWorthSummaryResult> {
 			requiredMonthlyInvestment: Math.round(requiredMonthlyInvestment),
 			currentMonthlyInvestment: Math.round(currentMonthlyInvestment),
 			isOnTrack,
+			status,
 			projectedNetWorth,
 			gap,
 		}
