@@ -102,6 +102,43 @@ export function calculateBudgetPlanAdjustment(
 	return { shortfall, reductions }
 }
 
+export interface BudgetPlanSummary {
+	income: Cents
+	outgoing: Cents
+	/** Receitas menos saídas orçadas; negativo quando faltam recursos. */
+	surplus: Cents
+	/** Sobra como percentual das receitas (0 quando não há receitas). */
+	surplusPercent: number
+	byType: Record<BudgetOutgoingType, { amount: Cents; percentOfIncome: number }>
+}
+
+export function buildBudgetPlanSummary(
+	incomeBudgeted: Cents,
+	outgoingByType: Record<BudgetOutgoingType, Cents>,
+): BudgetPlanSummary {
+	const percentOfIncome = (amount: Cents) =>
+		incomeBudgeted > 0 ? (amount / incomeBudgeted) * 100 : 0
+	const outgoing = outgoingTypes.reduce(
+		(total, type) => total + outgoingByType[type],
+		0,
+	)
+	const surplus = incomeBudgeted - outgoing
+	const byType = {} as BudgetPlanSummary["byType"]
+	for (const type of outgoingTypes) {
+		byType[type] = {
+			amount: outgoingByType[type],
+			percentOfIncome: percentOfIncome(outgoingByType[type]),
+		}
+	}
+	return {
+		income: incomeBudgeted,
+		outgoing,
+		surplus,
+		surplusPercent: percentOfIncome(surplus),
+		byType,
+	}
+}
+
 export function buildBudgetReport(input: BudgetReportInput): BudgetReport {
 	const actualByCategory = new Map<string, Cents>()
 	const committedByCategory = new Map<string, Cents>()

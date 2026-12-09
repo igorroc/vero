@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { Button, Chip } from "@nextui-org/react"
+import { PartyPopper, Trophy } from "lucide-react"
 import { formatCurrency } from "@/types/finance"
 import { DebtInstallmentRow } from "./debt-installment-row"
 import type { DebtInstallment, DebtView } from "./debt-types"
@@ -24,18 +25,57 @@ export function DebtCard({
 		? Math.round((paid / debt.totalAmount) * 100)
 		: 0
 
+	const isPaid = debt.status === "PAID"
+	const lastPaymentTime = debt.installments
+		.flatMap((installment) => installment.payments)
+		.reduce((latest, payment) => {
+			const time = new Date(payment.event.date).getTime()
+			return time > latest ? time : latest
+		}, 0)
+	const paidOffOn = lastPaymentTime
+		? new Intl.DateTimeFormat("pt-BR", {
+				day: "2-digit",
+				month: "long",
+				year: "numeric",
+				timeZone: "UTC",
+			}).format(new Date(lastPaymentTime))
+		: null
+
 	return (
-		<section className="modern-card p-5 space-y-4">
+		<section
+			className={
+				isPaid
+					? "modern-card space-y-4 border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 dark:border-emerald-900/60 dark:from-emerald-950/30 dark:to-transparent"
+					: "modern-card p-5 space-y-4"
+			}
+		>
+			{isPaid && (
+				<div className="flex items-center gap-3 rounded-xl bg-emerald-100/70 p-3 dark:bg-emerald-900/30">
+					<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+						<Trophy className="h-5 w-5" aria-hidden />
+					</span>
+					<div>
+						<p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+							Dívida quitada! <PartyPopper className="h-4 w-4" aria-hidden />
+						</p>
+						<p className="text-xs text-emerald-700/80 dark:text-emerald-300/70">
+							{paidOffOn
+								? `Você concluiu em ${paidOffOn}. Um peso a menos no seu fluxo de caixa.`
+								: "Um peso a menos no seu fluxo de caixa."}
+						</p>
+					</div>
+				</div>
+			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div>
 					<div className="flex items-center gap-2">
 						<h2 className="text-lg font-semibold">{debt.creditor}</h2>
 						<Chip
 							size="sm"
-							color={debt.status === "PAID" ? "success" : "warning"}
+							color={isPaid ? "success" : "warning"}
 							variant="flat"
 						>
-							{debt.status === "PAID" ? "Quitada" : "Ativa"}
+							{isPaid ? "Quitada" : "Ativa"}
 						</Chip>
 					</div>
 					<p className="text-sm text-slate-500">{debt.description}</p>
@@ -44,21 +84,33 @@ export function DebtCard({
 					</p>
 				</div>
 				<div className="text-left sm:text-right">
-					<p className="text-xs text-slate-500">Em aberto</p>
-					<p className="text-xl font-bold text-red-600">
-						{formatCurrency(debt.outstandingAmount)}
+					<p className="text-xs text-slate-500">
+						{isPaid ? "Total quitado" : "Em aberto"}
+					</p>
+					<p
+						className={
+							isPaid
+								? "text-xl font-bold text-emerald-600 dark:text-emerald-400"
+								: "text-xl font-bold text-red-600"
+						}
+					>
+						{formatCurrency(isPaid ? debt.totalAmount : debt.outstandingAmount)}
 					</p>
 				</div>
 			</div>
 			<div>
 				<div className="mb-1 flex justify-between text-xs text-slate-500">
-					<span>Progresso de pagamento</span>
-					<span>{progress}%</span>
+					<span>{isPaid ? "Concluído" : "Progresso de pagamento"}</span>
+					<span>{isPaid ? "100%" : `${progress}%`}</span>
 				</div>
 				<div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
 					<div
-						className="h-full bg-gradient-to-r from-amber-500 to-emerald-500"
-						style={{ width: `${progress}%` }}
+						className={
+							isPaid
+								? "h-full bg-emerald-500"
+								: "h-full bg-gradient-to-r from-amber-500 to-emerald-500"
+						}
+						style={{ width: isPaid ? "100%" : `${progress}%` }}
 					/>
 				</div>
 			</div>

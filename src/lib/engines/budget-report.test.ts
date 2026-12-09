@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
 	buildBudgetInsight,
+	buildBudgetPlanSummary,
 	buildBudgetReport,
 	calculateBudgetPlanAdjustment,
 } from "./budget-report"
@@ -151,5 +152,48 @@ describe("buildBudgetReport", () => {
 				INVESTMENT: 6924,
 			},
 		})
+	})
+})
+
+describe("buildBudgetPlanSummary", () => {
+	it("calcula a possivel sobra e o peso de cada tipo sobre as receitas", () => {
+		expect(
+			buildBudgetPlanSummary(500000, {
+				ESSENTIAL: 250000,
+				LIFESTYLE: 100000,
+				INVESTMENT: 50000,
+			}),
+		).toEqual({
+			income: 500000,
+			outgoing: 400000,
+			surplus: 100000,
+			surplusPercent: 20,
+			byType: {
+				ESSENTIAL: { amount: 250000, percentOfIncome: 50 },
+				LIFESTYLE: { amount: 100000, percentOfIncome: 20 },
+				INVESTMENT: { amount: 50000, percentOfIncome: 10 },
+			},
+		})
+	})
+
+	it("retorna sobra negativa quando as saidas superam as receitas", () => {
+		const result = buildBudgetPlanSummary(100000, {
+			ESSENTIAL: 80000,
+			LIFESTYLE: 40000,
+			INVESTMENT: 0,
+		})
+		expect(result.surplus).toBe(-20000)
+		expect(result.surplusPercent).toBe(-20)
+	})
+
+	it("evita divisao por zero sem receitas", () => {
+		const result = buildBudgetPlanSummary(0, {
+			ESSENTIAL: 1000,
+			LIFESTYLE: 0,
+			INVESTMENT: 0,
+		})
+		expect(result.surplus).toBe(-1000)
+		expect(result.surplusPercent).toBe(0)
+		expect(result.byType.ESSENTIAL.percentOfIncome).toBe(0)
 	})
 })
