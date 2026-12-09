@@ -5,12 +5,13 @@ import { Button, Chip } from "@nextui-org/react"
 import { PartyPopper, Trophy } from "lucide-react"
 import { formatCurrency } from "@/types/finance"
 import { DebtInstallmentRow } from "./debt-installment-row"
-import type { DebtInstallment, DebtView } from "./debt-types"
+import type { DebtInstallment, DebtPaymentView, DebtView } from "./debt-types"
 
 type DebtCardProps = {
 	debt: DebtView
 	showDetailLink: boolean
 	onPay: (installment: DebtInstallment) => void
+	onCorrectPayment: (payment: DebtPaymentView) => void
 	onGenerate: (debt: DebtView) => void
 }
 
@@ -18,6 +19,7 @@ export function DebtCard({
 	debt,
 	showDetailLink,
 	onPay,
+	onCorrectPayment,
 	onGenerate,
 }: DebtCardProps) {
 	const paid = debt.totalAmount - debt.outstandingAmount
@@ -136,6 +138,7 @@ export function DebtCard({
 								debt={debt}
 								installment={installment}
 								onPay={onPay}
+								onCorrectPayment={onCorrectPayment}
 							/>
 						))
 					)}

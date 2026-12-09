@@ -22,9 +22,11 @@ import { DebtCard } from "./debt-card"
 import { DebtFormModal } from "./debt-form-modal"
 import { GenerationModal } from "./generation-modal"
 import { PaymentModal } from "./payment-modal"
+import { PaymentCorrectionModal } from "./payment-correction-modal"
 import type {
 	DebtFormState,
 	DebtInstallment,
+	DebtPaymentView,
 	DebtView,
 	GenerationFormState,
 	PaymentFormState,
@@ -42,6 +44,7 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 	const [selectedInstallment, setSelectedInstallment] =
 		useState<DebtInstallment | null>(null)
 	const [selectedDebt, setSelectedDebt] = useState<DebtView | null>(null)
+	const [correcting, setCorrecting] = useState<DebtPaymentView | null>(null)
 	const [formLoading, setFormLoading] = useState(false)
 	const [debtForm, setDebtForm] = useState<DebtFormState>({
 		creditor: "",
@@ -258,6 +261,7 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 					debt={debt}
 					showDetailLink={!debtId}
 					onPay={openPayment}
+					onCorrectPayment={setCorrecting}
 					onGenerate={openGeneration}
 				/>
 			))}
@@ -278,6 +282,15 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 				debt={selectedDebt}
 				onChange={setGenerationForm}
 				onSubmit={handleGeneration}
+			/>
+			<PaymentCorrectionModal
+				paymentId={correcting?.id ?? null}
+				initialAmount={correcting?.amount ?? 0}
+				onClose={() => setCorrecting(null)}
+				onDone={() => {
+					setCorrecting(null)
+					void loadData()
+				}}
 			/>
 			<PaymentModal
 				isOpen={paymentModal.isOpen}
