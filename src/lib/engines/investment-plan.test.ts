@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
+	buildPlanProgress,
 	getMonthlyEquivalent,
-	getNetWorthProgressPercent,
-	getNetWorthStatus,
+	getProgressPercent,
 	getPlanAmountWarnings,
 	isValidDayOfExecution,
 } from "./investment-plan"
@@ -69,25 +69,112 @@ describe("getPlanAmountWarnings", () => {
 	})
 })
 
-describe("getNetWorthStatus", () => {
-	it("diferencia meta atingida, no caminho e atrasado", () => {
-		expect(
-			getNetWorthStatus({ current: 100, target: 100, projected: 100 }),
-		).toBe("ACHIEVED")
-		expect(getNetWorthStatus({ current: 10, target: 100, projected: 120 })).toBe(
-			"ON_TRACK",
-		)
-		expect(getNetWorthStatus({ current: 10, target: 100, projected: 50 })).toBe(
-			"BEHIND",
-		)
+describe("getProgressPercent", () => {
+	it("limita entre 0 e 100 e trata meta invalida", () => {
+		expect(getProgressPercent(-500, 1000)).toBe(0)
+		expect(getProgressPercent(2000, 1000)).toBe(100)
+		expect(getProgressPercent(250, 1000)).toBe(25)
+		expect(getProgressPercent(250, 0)).toBe(0)
 	})
 })
 
-describe("getNetWorthProgressPercent", () => {
-	it("limita entre 0 e 100 e trata meta invalida", () => {
-		expect(getNetWorthProgressPercent(-500, 1000)).toBe(0)
-		expect(getNetWorthProgressPercent(2000, 1000)).toBe(100)
-		expect(getNetWorthProgressPercent(250, 1000)).toBe(25)
-		expect(getNetWorthProgressPercent(250, 0)).toBe(0)
+describe("buildPlanProgress", () => {
+	const today = new Date(2026, 11, 9)
+	const base = {
+		startingBalance: 2000000,
+		plannedAmount: 500000,
+		frequency: "MONTHLY" as const,
+		today,
+	}
+	const movement = (
+		kind: "CONTRIBUTION" | "WITHDRAWAL" | "YIELD",
+		amount: number,
+		status: "CONFIRMED" | "PLANNED" | "SKIPPED" = "CONFIRMED",
+		date = new Date(2026, 11, 2),
+	) => ({ kind, amount, status, date })
+
+	it("soma aportes e juros, subtrai resgates e ignora planejados e ignorados", () => {
+		const result = buildPlanProgress({
+			...base,
+			movements: [
+				movement("CONTRIBUTION", 100000),
+				movement("YIELD", 5000),
+				movement("WITHDRAWAL", 30000),
+				movement("CONTRIBUTION", 999, "PLANNED"),
+				movement("CONTRIBUTION", 888, "SKIPPED"),
+			],
+		})
+		expect(result.balance).toBe(2000000 + 100000 + 5000 - 30000)
+		expect(result.plannedContributions).toBe(999)
+		expect(result.monthContributions).toBe(100000)
+	})
+
+	it("sem meta retorna apenas saldo e aportes", () => {
+		const result = buildPlanProgress({ ...base, movements: [] })
+		expect(result.status).toBe("NO_GOAL")
+		expect(result.requiredMonthly).toBeNull()
+		expect(result.monthsToGoal).toBeNull()
+	})
+
+	it("so meta: calcula meses e data para concluir com o aporte planejado", () => {
+		const result = buildPlanProgress({
+			...base,
+			targetAmount: 6000000,
+			movements: [],
+		})
+		expect(result.remaining).toBe(4000000)
+		expect(result.monthsToGoal).toBe(8)
+		expect(result.projectedDate).toEqual(new Date(2027, 7, 9))
+		expect(result.requiredMonthly).toBeNull()
+		expect(result.status).toBe("ON_TRACK")
+		expect(result.progressPercent).toBeCloseTo(33.33, 1)
+	})
+
+	it("meta e data: calcula o aporte mensal necessario e se esta atrasado", () => {
+		const result = buildPlanProgress({
+			...base,
+			targetAmount: 6000000,
+			targetDate: new Date(2027, 5, 9),
+			movements: [],
+		})
+		expect(result.monthsUntilTarget).toBe(6)
+		expect(result.requiredMonthly).toBe(666667)
+		expect(result.monthsToGoal).toBe(8)
+		expect(result.status).toBe("BEHIND")
+	})
+
+	it("meta e data: esta no caminho quando o aporte planejado basta", () => {
+		const result = buildPlanProgress({
+			...base,
+			targetAmount: 6000000,
+			targetDate: new Date(2027, 11, 9),
+			movements: [],
+		})
+		expect(result.requiredMonthly).toBe(333334)
+		expect(result.status).toBe("ON_TRACK")
+	})
+
+	it("marca meta atingida e limita o progresso a 100%", () => {
+		const result = buildPlanProgress({
+			...base,
+			targetAmount: 1500000,
+			movements: [],
+		})
+		expect(result.status).toBe("ACHIEVED")
+		expect(result.remaining).toBe(0)
+		expect(result.progressPercent).toBe(100)
+		expect(result.requiredMonthly).toBe(0)
+	})
+
+	it("data alvo no passado exige o restante em um mes", () => {
+		const result = buildPlanProgress({
+			...base,
+			targetAmount: 6000000,
+			targetDate: new Date(2026, 0, 1),
+			movements: [],
+		})
+		expect(result.monthsUntilTarget).toBe(1)
+		expect(result.requiredMonthly).toBe(4000000)
+		expect(result.status).toBe("BEHIND")
 	})
 })
