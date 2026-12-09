@@ -921,3 +921,65 @@
 .historyTable tbody tr + tr {
     border-top: 1px solid #eaf0ed;
 }
+
+.goalSwitch {
+    display: inline-flex;
+    gap: 4px;
+    margin-bottom: 14px;
+    padding: 3px;
+    border-radius: 30px;
+    background: #eef3f1;
+}
+
+.goalSwitchButton {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 14px;
+    border-radius: 30px;
+    color: var(--dashboard-muted);
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 160ms ease, color 160ms ease;
+}
+
+.goalSwitchButton span {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: #00000010;
+    font-size: 12px;
+    text-align: center;
+}
+
+.goalSwitchButton[aria-selected="true"] {
+    background: #fff;
+    color: #075e4f;
+    box-shadow: 0 1px 3px #0000001f;
+}
+
+.goalSwitchButton[data-kind="DEBT"][aria-selected="true"] {
+    color: #9a4d00;
+}
+
+.debtGoals .liquid {
+    background: #f59e0b;
+}
+
+.debtGoals .waveBack {
+    fill: #fcd34d;
+}
+
+.debtGoals .waveFront {
+    fill: #f59e0b;
+}
+
+.debtGoals .percentage {
+    background: #fdecc8;
+    color: #8a4600;
+}
+
+.debtGoals .goalCard:hover {
+    border-color: #e9b15a;
+    background: #fffaf0;
+}

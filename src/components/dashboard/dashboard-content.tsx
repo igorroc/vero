@@ -144,6 +144,18 @@ export function DashboardContent() {
 		staleTime: 5 * 60 * 1000,
 	})
 	const data = query.data
+	const [goalChoice, setGoalChoice] = useState<"DEBT" | "INVESTMENT" | null>(
+		null,
+	)
+	const setGoalKind = setGoalChoice
+	const goalKind: "DEBT" | "INVESTMENT" =
+		goalChoice ??
+		(data &&
+		!data.goals.some((goal) => goal.kind === "INVESTMENT") &&
+		data.goals.some((goal) => goal.kind === "DEBT")
+			? "DEBT"
+			: "INVESTMENT")
+	const visibleGoals = data?.goals.filter((goal) => goal.kind === goalKind) ?? []
 	const monthLabel = new Intl.DateTimeFormat("pt-BR", {
 		month: "long",
 		year: "numeric",
@@ -263,13 +275,46 @@ export function DashboardContent() {
 						<section className={styles.section} aria-labelledby="goals-title">
 							<div className={styles.sectionHeading}>
 								<h2 id="goals-title">Minhas metas</h2>
-								<Link href="/investments" className={styles.textLink}>
-									Investimentos <ArrowRight size={17} />
+								<Link
+									href={goalKind === "DEBT" ? "/debts" : "/investments"}
+									className={styles.textLink}
+								>
+									{goalKind === "DEBT" ? "Dívidas" : "Investimentos"}{" "}
+									<ArrowRight size={17} />
 								</Link>
 							</div>
-							{data.goals.length ? (
-								<div className={styles.goals}>
-									{data.goals.slice(0, 3).map((goal) => {
+							<div
+								className={styles.goalSwitch}
+								role="tablist"
+								aria-label="Tipo de meta"
+							>
+								{(
+									[
+										["INVESTMENT", "Investimentos"],
+										["DEBT", "Dívidas"],
+									] as const
+								).map(([kind, label]) => (
+									<button
+										key={kind}
+										type="button"
+										role="tab"
+										aria-selected={goalKind === kind}
+										data-kind={kind}
+										className={styles.goalSwitchButton}
+										onClick={() => setGoalKind(kind)}
+									>
+										{label}
+										<span>
+											{data.goals.filter((goal) => goal.kind === kind).length}
+										</span>
+									</button>
+								))}
+							</div>
+							{visibleGoals.length ? (
+								<div
+									className={`${styles.goals} ${goalKind === "DEBT" ? styles.debtGoals : ""}`}
+								>
+									{visibleGoals.slice(0, 3).map((goal) => {
 										const percentage =
 											goal.targetCents > 0
 												? Math.max(
@@ -340,20 +385,31 @@ export function DashboardContent() {
 								<div className={styles.emptyGoals}>
 									<Target size={34} strokeWidth={1.5} aria-hidden="true" />
 									<div>
-										<h3>Seu próximo objetivo começa aqui</h3>
+										<h3>
+											{goalKind === "DEBT"
+												? "Nenhuma dívida em andamento"
+												: "Seu próximo objetivo começa aqui"}
+										</h3>
 										<p>
-											Defina uma meta de patrimônio e acompanhe sua evolução.
+											{goalKind === "DEBT"
+												? "Cadastre uma dívida para acompanhar o quanto já foi pago."
+												: "Crie um plano de investimento com meta e acompanhe sua evolução."}
 										</p>
 									</div>
-									<Link href="/investments" className={styles.outlineLink}>
-										Criar minha meta <ArrowRight size={16} />
+									<Link
+										href={goalKind === "DEBT" ? "/debts" : "/investments"}
+										className={styles.outlineLink}
+									>
+										{goalKind === "DEBT" ? "Ver dívidas" : "Criar meu plano"}{" "}
+										<ArrowRight size={16} />
 									</Link>
 								</div>
 							)}
-							{data.goals.length > 0 && (
+							{visibleGoals.length > 0 && (
 								<p className={styles.goalNote}>
-									Metas de patrimônio usam o saldo atual. Metas de pagamento
-									mostram o valor já pago em relação ao total da dívida.
+									{goalKind === "DEBT"
+										? "Metas de pagamento mostram o valor já pago em relação ao total da dívida."
+										: "Metas de investimento usam o saldo confirmado do plano."}
 								</p>
 							)}
 						</section>

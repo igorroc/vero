@@ -19,6 +19,7 @@ export interface DashboardOverviewGoal {
 	currentCents: Cents
 	targetCents: Cents
 	href: string
+	kind: "DEBT" | "INVESTMENT"
 }
 
 export interface DashboardOverview {
@@ -125,6 +126,7 @@ export async function getDashboardOverview(
 				currentCents: debt.totalAmount - debt.outstandingAmount,
 				targetCents: debt.totalAmount,
 				href: `/debts/${debt.id}`,
+				kind: "DEBT",
 			}))
 		for (const plan of plansResult.plans) {
 			if (!plan.isActive || !plan.targetAmount) continue
@@ -148,6 +150,7 @@ export async function getDashboardOverview(
 				currentCents: progress.balance,
 				targetCents: plan.targetAmount,
 				href: "/investments",
+				kind: "INVESTMENT",
 			})
 		}
 

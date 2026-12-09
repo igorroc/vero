@@ -234,6 +234,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 275000,
 				targetCents: 600000,
 				href: "/investments",
+				kind: "INVESTMENT",
 			},
 		])
 	})
@@ -291,6 +292,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 80000,
 				targetCents: 100001,
 				href: "/debts/partial",
+				kind: "DEBT",
 			},
 			{
 				id: "unpaid",
@@ -298,6 +300,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 0,
 				targetCents: 50000,
 				href: "/debts/unpaid",
+				kind: "DEBT",
 			},
 			{
 				id: "paid",
@@ -305,6 +308,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 30000,
 				targetCents: 30000,
 				href: "/debts/paid",
+				kind: "DEBT",
 			},
 			{
 				id: "net-worth",
@@ -312,6 +316,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 10000,
 				targetCents: 90000,
 				href: "/investments",
+				kind: "INVESTMENT",
 			},
 		])
 	})
