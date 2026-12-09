@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
 	Modal,
 	ModalContent,
@@ -18,6 +19,7 @@ import {
 	createTransfer,
 	type CreateEventInput,
 } from "@/features/events"
+import { getDebts, registerDebtPayment } from "@/features/debts"
 import type { Event } from "@prisma/client"
 import type { AccountWithBalance } from "@/features/accounts"
 import type { CategoryWithGroup } from "@/features/categories"
@@ -26,10 +28,19 @@ import {
 	dateFromInput,
 	dollarsToCents,
 	formatCurrency,
+	formatDateInput,
 	startOfDay,
 } from "@/types/finance"
 import { useEventFormStore } from "@/stores/event-form-store"
 import { EventCategorySelect } from "./event-category-select"
+import {
+	EventDebtLink,
+	buildDebtPaymentDescription,
+	emptyDebtLink,
+	getOpenInstallments,
+	getPayableDebts,
+	type EventDebtLinkState,
+} from "./event-debt-link"
 
 interface EventFormProps {
 	isOpen: boolean
@@ -52,6 +63,8 @@ export function EventForm({
 }: EventFormProps) {
 	const [loading, setLoading] = useState(false)
 	const [createAnother, setCreateAnother] = useState(false)
+	const [debtLink, setDebtLink] = useState<EventDebtLinkState>(emptyDebtLink)
+	const queryClient = useQueryClient()
 	const formData = useEventFormStore((state) => state.formData)
 	const setFormData = useEventFormStore((state) => state.setFormData)
 	const wasOpen = useRef(isOpen)
@@ -64,11 +77,33 @@ export function EventForm({
 		}
 	}, [accounts, formData, setFormData])
 	useEffect(() => {
-		if (wasOpen.current && !isOpen && (formData.description || formData.amount)) {
-			setFormData({ ...formData, description: "", amount: "" })
+		if (wasOpen.current && !isOpen) {
+			if (debtLink.enabled) {
+				setDebtLink(emptyDebtLink)
+				setFormData({ ...formData, categoryId: "", description: "", amount: "" })
+			} else if (formData.description || formData.amount) {
+				setFormData({ ...formData, description: "", amount: "" })
+			}
 		}
 		wasOpen.current = isOpen
-	}, [formData, isOpen, setFormData])
+	}, [debtLink.enabled, formData, isOpen, setFormData])
+	const debtsQuery = useQuery({
+		queryKey: ["debts"],
+		queryFn: async () => {
+			const result = await getDebts()
+			if (!result.success) throw new Error(result.error)
+			return result.debts
+		},
+		enabled: isOpen && formData.type === "EXPENSE",
+		staleTime: 60 * 1000,
+	})
+	const payableDebts = getPayableDebts(debtsQuery.data ?? [])
+	const canLinkDebt = formData.type === "EXPENSE" && payableDebts.length > 0
+	const linkActive = canLinkDebt && debtLink.enabled
+	const linkedDebt = linkActive
+		? payableDebts.find((debt) => debt.id === debtLink.debtId)
+		: undefined
+	const todayInput = formatDateInput(new Date())
 	const selectedAccount = accounts.find(
 		(account) => account.id === formData.accountId,
 	)
@@ -87,6 +122,35 @@ export function EventForm({
 		amountCents > 0 &&
 		selectedAccount !== undefined &&
 		selectedAccount.currentBalance - amountCents < 0
+	const applyInstallment = (
+		debt: (typeof payableDebts)[number],
+		installmentId: string,
+	) => {
+		const installment = debt.installments.find(
+			(item) => item.id === installmentId,
+		)
+		if (!installment) return
+		setDebtLink({ enabled: true, debtId: debt.id, installmentId })
+		setFormData({
+			...formData,
+			categoryId: debt.categoryId,
+			description: buildDebtPaymentDescription(debt, installment.number),
+			amount: String(installment.plannedAmount / 100),
+			date: formData.date > todayInput ? todayInput : formData.date,
+		})
+	}
+	const handleDebtToggle = (enabled: boolean) => {
+		setDebtLink({ ...emptyDebtLink, enabled })
+		if (!enabled) setFormData({ ...formData, categoryId: "" })
+	}
+	const handleDebtChange = (debtId: string) => {
+		const debt = payableDebts.find((item) => item.id === debtId)
+		const next = debt ? getOpenInstallments(debt)[0] : undefined
+		if (debt && next) applyInstallment(debt, next.id)
+	}
+	const handleInstallmentChange = (installmentId: string) => {
+		if (linkedDebt) applyInstallment(linkedDebt, installmentId)
+	}
 	const notifyOptimisticCreate = (event: Event) => {
 		onOptimisticCreate?.(event)
 		return event.id
@@ -99,10 +163,64 @@ export function EventForm({
 			!formData.accountId ||
 			!formData.description ||
 			!formData.amount ||
-			(formData.type !== "TRANSFER" && !formData.categoryId) ||
+			(formData.type !== "TRANSFER" && !linkActive && !formData.categoryId) ||
 			(formData.type === "TRANSFER" && !formData.destinationAccountId)
 		) {
 			toast.error("Por favor, preencha todos os campos obrigatórios")
+			return
+		}
+
+		if (linkActive) {
+			if (!linkedDebt || !debtLink.installmentId) {
+				toast.error("Selecione a dívida e a parcela")
+				return
+			}
+			if (formData.date > todayInput) {
+				toast.error("Pagamento de dívida deve ter data de hoje ou anterior")
+				return
+			}
+			if (amountCents > linkedDebt.outstandingAmount) {
+				toast.error("O valor supera o saldo da dívida")
+				return
+			}
+			setLoading(true)
+			const optimisticEventId = notifyOptimisticCreate(
+				buildOptimisticEvent({
+					accountId: formData.accountId,
+					categoryId: linkedDebt.categoryId,
+					description: formData.description,
+					amount: -amountCents,
+					type: "EXPENSE",
+					status: "CONFIRMED",
+					date: dateFromInput(formData.date),
+				}),
+			)
+			const result = await registerDebtPayment({
+				installmentId: debtLink.installmentId,
+				accountId: formData.accountId,
+				amount: parseFloat(formData.amount.replace(",", ".")),
+				date: formData.date,
+				description: formData.description,
+			})
+			if (result.success) {
+				toast.success(
+					`Pagamento registrado · ${linkedDebt.creditor} com ${formatCurrency(
+						linkedDebt.outstandingAmount - amountCents,
+					)} em aberto`,
+				)
+				void queryClient.invalidateQueries({ queryKey: ["debts"] })
+				onSuccess(result.event, optimisticEventId)
+				setDebtLink(emptyDebtLink)
+				setFormData({ ...formData, categoryId: "", description: "", amount: "" })
+				if (!createAnother) {
+					setCreateAnother(false)
+					onClose()
+				}
+			} else {
+				notifyOptimisticError(optimisticEventId)
+				toast.error(result.error)
+			}
+			setLoading(false)
 			return
 		}
 
@@ -281,6 +399,7 @@ export function EventForm({
 									categoryId: "",
 									destinationAccountId: "",
 								})
+								setDebtLink(emptyDebtLink)
 							}}
 							isRequired
 							classNames={{
@@ -335,7 +454,29 @@ export function EventForm({
 						</div>
 					)}
 
-					{formData.type !== "TRANSFER" && (
+					{canLinkDebt && (
+						<EventDebtLink
+							debts={payableDebts}
+							value={debtLink}
+							amountCents={amountCents}
+							onToggle={handleDebtToggle}
+							onDebtChange={handleDebtChange}
+							onInstallmentChange={handleInstallmentChange}
+						/>
+					)}
+
+					{linkActive && (
+						<Input
+							label="Categoria"
+							size="sm"
+							value={linkedDebt?.category.name ?? ""}
+							placeholder="Definida pela dívida"
+							isReadOnly
+							isDisabled
+						/>
+					)}
+
+					{formData.type !== "TRANSFER" && !linkActive && (
 						<>
 							<EventCategorySelect
 								categories={eventCategories}
@@ -357,6 +498,7 @@ export function EventForm({
 						label="Data"
 						size="sm"
 						type="date"
+						max={linkActive ? todayInput : undefined}
 						value={formData.date}
 						onValueChange={(value) => setFormData({ ...formData, date: value })}
 						isRequired

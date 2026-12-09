@@ -29,6 +29,7 @@ export interface RegisterDebtPaymentInput {
 	accountId: string
 	amount: number
 	date: string
+	description?: string
 }
 
 const debtInclude = {
@@ -267,6 +268,11 @@ export async function registerDebtPayment(input: RegisterDebtPaymentInput) {
 			return {
 				success: false,
 				error: "Informe uma data de pagamento válida",
+			} as const
+		if (paymentDate.getTime() > startOfDay(new Date()).getTime())
+			return {
+				success: false,
+				error: "O pagamento de dívida deve ter data de hoje ou anterior",
 			} as const
 		const installment = await prisma.debtInstallment.findFirst({
 			where: {
