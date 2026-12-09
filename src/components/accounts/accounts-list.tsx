@@ -1,13 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Button, Spinner, useDisclosure } from "@nextui-org/react"
 import { PiggyBank, Plus, TrendingUp, Wallet } from "lucide-react"
 import { toast } from "react-toastify"
 import {
 	createAccount,
 	deleteAccount,
-	getAccountBalances,
 	updateAccount,
 	type AccountWithBalance,
 	type CreateAccountInput,
@@ -20,15 +20,19 @@ import {
 	formatCurrency,
 	formatDateInput,
 } from "@/types/finance"
+import { invalidateFinanceData, useAccountBalances } from "@/lib/queries"
 import { StatCard } from "@/components/ui/stat-card"
 import { AccountCard } from "./account-card"
 import { AccountFormModal, type AccountFormData } from "./account-form-modal"
 import { TransferModal, type TransferFormData } from "./transfer-modal"
 
 export function AccountsList() {
-	const [accounts, setAccounts] = useState<AccountWithBalance[]>([])
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const queryClient = useQueryClient()
+	const accountsQuery = useAccountBalances()
+	const accounts = accountsQuery.data ?? []
+	const loading = accountsQuery.isPending
+	const error = accountsQuery.isError ? accountsQuery.error.message : null
+	const loadAccounts = () => void invalidateFinanceData(queryClient)
 	const { isOpen, onOpen, onClose } = useDisclosure()
 	const {
 		isOpen: isEditOpen,
@@ -52,19 +56,6 @@ export function AccountsList() {
 	const [transferData, setTransferData] = useState<TransferFormData | null>(
 		null,
 	)
-
-	useEffect(() => {
-		loadAccounts()
-	}, [])
-
-	async function loadAccounts() {
-		setLoading(true)
-		setError(null)
-		const result = await getAccountBalances()
-		if (result.success) setAccounts(result.accounts)
-		else setError(result.error)
-		setLoading(false)
-	}
 
 	async function handleCreate() {
 		if (!formData.name) return toast.error("Nome da conta é obrigatório")
@@ -221,7 +212,7 @@ export function AccountsList() {
 						color="primary"
 						size="sm"
 						className="mt-2"
-						onPress={loadAccounts}
+						onPress={() => void accountsQuery.refetch()}
 					>
 						Tentar Novamente
 					</Button>

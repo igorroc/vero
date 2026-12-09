@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Button, Spinner, useDisclosure } from "@nextui-org/react"
 import { Plus } from "lucide-react"
 import { toast } from "react-toastify"
@@ -8,16 +9,18 @@ import {
 	categoryGroupTypeLabels,
 	createCategory,
 	deleteCategory,
-	getCategoryGroups,
 	updateCategory,
 	type CategoryGroupWithCategories,
 } from "@/features/categories"
+import { invalidateCategories, useCategoryGroups } from "@/lib/queries"
 import { CategoryFormModal, type CategoryFormData } from "./category-form-modal"
 import { CategoryGroupCard } from "./category-group-card"
 
 export function CategoriesList() {
-	const [groups, setGroups] = useState<CategoryGroupWithCategories[]>([])
-	const [loading, setLoading] = useState(true)
+	const queryClient = useQueryClient()
+	const groupsQuery = useCategoryGroups()
+	const groups = groupsQuery.data ?? []
+	const loading = groupsQuery.isPending
 	const [saving, setSaving] = useState(false)
 	const [quickGroupId, setQuickGroupId] = useState<string | null>(null)
 	const [quickName, setQuickName] = useState("")
@@ -33,20 +36,11 @@ export function CategoriesList() {
 	})
 	const { isOpen, onOpen, onClose } = useDisclosure()
 
-	const loadGroups = async () => {
-		setLoading(true)
-		const result = await getCategoryGroups()
-		if (result.success) {
-			setGroups(result.groups)
-		} else {
-			toast.error(result.error)
-		}
-		setLoading(false)
-	}
+	const loadGroups = () => invalidateCategories(queryClient)
 
 	useEffect(() => {
-		loadGroups()
-	}, [])
+		if (groupsQuery.isError) toast.error(groupsQuery.error.message)
+	}, [groupsQuery.isError, groupsQuery.error])
 
 	const openCreate = (categoryGroupId = groups[0]?.id ?? "") => {
 		setFormData({ name: "", categoryGroupId })
