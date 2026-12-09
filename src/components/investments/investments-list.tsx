@@ -1,10 +1,10 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { Button, useDisclosure } from "@nextui-org/react"
 import {
-	getInvestmentPlans,
 	createInvestmentPlan,
 	deleteInvestmentPlan,
 	deleteInvestmentMovement,
@@ -12,10 +12,12 @@ import {
 	getMonthlyInvestmentAmount,
 	type CreateInvestmentPlanInput,
 } from "@/features/investments"
+import type { AccountWithBalance } from "@/features/accounts"
 import {
-	getAccountBalances,
-	type AccountWithBalance,
-} from "@/features/accounts"
+	invalidateFinanceData,
+	useAccountBalances,
+	useInvestmentPlans,
+} from "@/lib/queries"
 import {
 	centsToDollars,
 	dateFromInput,
@@ -56,10 +58,15 @@ const emptyForm = (accountId = ""): InvestmentPlanCreationFormData => ({
 })
 
 export function InvestmentsList() {
-	const [plans, setPlans] = useState<InvestmentPlanWithAccount[]>([])
-	const [allAccounts, setAllAccounts] = useState<AccountWithBalance[]>([])
-	const [accounts, setAccounts] = useState<AccountWithBalance[]>([])
-	const [totalBalance, setTotalBalance] = useState<number | null>(null)
+	const queryClient = useQueryClient()
+	const plansQuery = useInvestmentPlans()
+	const accountsQuery = useAccountBalances()
+	const plans = (plansQuery.data ?? []) as InvestmentPlanWithAccount[]
+	const allAccounts: AccountWithBalance[] = accountsQuery.data ?? []
+	const accounts = allAccounts.filter((a) => a.type === "INVESTMENT")
+	const totalBalance = accountsQuery.isSuccess
+		? allAccounts.reduce((total, account) => total + account.currentBalance, 0)
+		: null
 	const [planToDelete, setPlanToDelete] =
 		useState<InvestmentPlanWithAccount | null>(null)
 	const [planToContribute, setPlanToContribute] =
@@ -67,48 +74,22 @@ export function InvestmentsList() {
 	const [editingPlan, setEditingPlan] =
 		useState<InvestmentPlanWithAccount | null>(null)
 	const [deleting, setDeleting] = useState(false)
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const loading = plansQuery.isPending || accountsQuery.isPending
+	const error = plansQuery.isError ? plansQuery.error.message : null
 	const { isOpen, onOpen, onClose } = useDisclosure()
 	const [formLoading, setFormLoading] = useState(false)
 	const [formData, setFormData] =
 		useState<InvestmentPlanCreationFormData>(emptyForm())
 
 	useEffect(() => {
-		loadData()
-	}, [])
-
-	/** `silent` mantém a tela visível ao recarregar após uma ação. */
-	const loadData = async (silent = false) => {
-		if (!silent) setLoading(true)
-		setError(null)
-
-		const accountsResult = await getAccountBalances()
-		if (accountsResult.success) {
-			const investmentAccounts = accountsResult.accounts.filter(
-				(a) => a.type === "INVESTMENT",
+		if (accounts[0])
+			setFormData((prev) =>
+				prev.accountId ? prev : { ...prev, accountId: accounts[0].id },
 			)
-			setAllAccounts(accountsResult.accounts)
-			setTotalBalance(accountsResult.totalBalance)
-			setAccounts(investmentAccounts)
-			if (investmentAccounts.length > 0) {
-				setFormData((prev) =>
-					prev.accountId
-						? prev
-						: { ...prev, accountId: investmentAccounts[0].id },
-				)
-			}
-		}
+	}, [accounts])
 
-		const plansResult = await getInvestmentPlans()
-		if (plansResult.success) {
-			setPlans(plansResult.plans)
-		} else {
-			setError(plansResult.error)
-		}
-
-		setLoading(false)
-	}
+	/** Recarrega planos, saldos e tudo o que depende deles. */
+	const loadData = () => invalidateFinanceData(queryClient)
 
 	const openCreate = () => {
 		setEditingPlan(null)
@@ -209,7 +190,7 @@ export function InvestmentsList() {
 			toast.success(
 				editingPlan ? "Plano atualizado" : "Plano de investimento criado",
 			)
-			loadData(true)
+			loadData()
 			onClose()
 		} else {
 			toast.error(result.error)
@@ -226,7 +207,7 @@ export function InvestmentsList() {
 
 		if (result.success) {
 			toast.success(plan.isActive ? "Plano pausado" : "Plano ativado")
-			loadData(true)
+			loadData()
 		} else {
 			toast.error(result.error)
 		}
@@ -239,7 +220,7 @@ export function InvestmentsList() {
 		if (result.success) {
 			toast.success("Plano excluído")
 			setPlanToDelete(null)
-			loadData(true)
+			loadData()
 		} else {
 			toast.error(result.error)
 		}
@@ -252,7 +233,7 @@ export function InvestmentsList() {
 		const result = await deleteInvestmentMovement(movementId)
 		if (result.success) {
 			toast.success("Movimentação excluída")
-			loadData(true)
+			loadData()
 		} else {
 			toast.error(result.error)
 		}
@@ -462,7 +443,7 @@ export function InvestmentsList() {
 				plan={planToContribute}
 				accounts={allAccounts}
 				onClose={() => setPlanToContribute(null)}
-				onSuccess={() => loadData(true)}
+				onSuccess={() => loadData()}
 			/>
 			<InvestmentPlanDeleteModal
 				planName={planToDelete?.name ?? null}
