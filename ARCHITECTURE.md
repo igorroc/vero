@@ -21,7 +21,7 @@ src/
     categories/        Category management
     debts/             Debt plans and payments
     events/            Financial events and transfers
-    investments/       Investment plans and net-worth goals
+    investments/       Investment plans, goals and contributions
     notifications/     In-app notifications
   lib/
     engines/           Pure financial calculation engines

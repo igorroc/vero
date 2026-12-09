@@ -5,8 +5,8 @@ import { getBudgetReport } from "@/features/budgets/budget-actions"
 import { getEvents } from "@/features/events/get-events"
 import { getCategories } from "@/features/categories/get-categories"
 import { getDebts } from "@/features/debts/debt-actions"
-import { getNetWorthGoal } from "@/features/goals/net-worth-goal"
-import { getAccountBalances } from "@/features/accounts/get-account-balances"
+import { getInvestmentPlans } from "@/features/investments/investment-plans"
+import { buildPlanProgress } from "@/lib/engines/investment-plan"
 import {
 	buildBudgetReport,
 	type BudgetReportGroup,
@@ -19,6 +19,7 @@ export interface DashboardOverviewGoal {
 	currentCents: Cents
 	targetCents: Cents
 	href: string
+	kind: "DEBT" | "INVESTMENT"
 }
 
 export interface DashboardOverview {
@@ -54,10 +55,10 @@ export async function getDashboardOverview(
 
 		const startDate = new Date(Date.UTC(year, month - 1, 1))
 		const endDate = new Date(Date.UTC(year, month, 1))
-		const [budgetResult, goalResult, eventsResult, debtsResult] =
+		const [budgetResult, plansResult, eventsResult, debtsResult] =
 			await Promise.all([
 				getBudgetReport(year, month),
-				getNetWorthGoal(),
+				getInvestmentPlans(),
 				getEvents({
 					startDate: new Date(Date.UTC(year, month - 1, 0)),
 					endDate,
@@ -65,7 +66,7 @@ export async function getDashboardOverview(
 				getDebts(),
 			])
 		if (!budgetResult.success) return budgetResult
-		if (!goalResult.success) return goalResult
+		if (!plansResult.success) return plansResult
 		if (!eventsResult.success) return eventsResult
 		if (!debtsResult.success) return debtsResult
 		const events = eventsResult.events.filter(
@@ -125,16 +126,31 @@ export async function getDashboardOverview(
 				currentCents: debt.totalAmount - debt.outstandingAmount,
 				targetCents: debt.totalAmount,
 				href: `/debts/${debt.id}`,
+				kind: "DEBT",
 			}))
-		if (goalResult.goal) {
-			const balancesResult = await getAccountBalances()
-			if (!balancesResult.success) return balancesResult
+		for (const plan of plansResult.plans) {
+			if (!plan.isActive || !plan.targetAmount) continue
+			const progress = buildPlanProgress({
+				startingBalance: plan.startingBalance,
+				plannedAmount: plan.amount,
+				frequency: plan.frequency,
+				targetAmount: plan.targetAmount,
+				targetDate: plan.targetDate,
+				today: new Date(),
+				movements: plan.movements.map((movement) => ({
+					kind: movement.kind,
+					amount: movement.amount,
+					status: movement.event.status,
+					date: movement.event.date,
+				})),
+			})
 			goals.push({
-				id: goalResult.goal.id,
-				name: "Patrimônio líquido",
-				currentCents: balancesResult.totalBalance,
-				targetCents: goalResult.goal.targetAmount,
+				id: plan.id,
+				name: plan.name,
+				currentCents: progress.balance,
+				targetCents: plan.targetAmount,
 				href: "/investments",
+				kind: "INVESTMENT",
 			})
 		}
 

@@ -6,8 +6,7 @@ const mocks = vi.hoisted(() => ({
 	budget: vi.fn(),
 	events: vi.fn(),
 	categories: vi.fn(),
-	goal: vi.fn(),
-	balances: vi.fn(),
+	plans: vi.fn(),
 	debts: vi.fn(),
 }))
 
@@ -20,12 +19,27 @@ vi.mock("@/features/events/get-events", () => ({ getEvents: mocks.events }))
 vi.mock("@/features/categories/get-categories", () => ({
 	getCategories: mocks.categories,
 }))
-vi.mock("@/features/goals/net-worth-goal", () => ({
-	getNetWorthGoal: mocks.goal,
+vi.mock("@/features/investments/investment-plans", () => ({
+	getInvestmentPlans: mocks.plans,
 }))
-vi.mock("@/features/accounts/get-account-balances", () => ({
-	getAccountBalances: mocks.balances,
-}))
+
+const plan = (overrides: Record<string, unknown> = {}) => ({
+	id: "plan-1",
+	name: "Reserva",
+	isActive: true,
+	amount: 100000,
+	frequency: "MONTHLY",
+	startingBalance: 0,
+	targetAmount: 600000,
+	targetDate: null,
+	movements: [],
+	...overrides,
+})
+const movement = (
+	kind: "CONTRIBUTION" | "WITHDRAWAL" | "YIELD",
+	amount: number,
+	status: "CONFIRMED" | "PLANNED" = "CONFIRMED",
+) => ({ kind, amount, event: { status, date: new Date(2026, 10, 5) } })
 
 import { getDashboardOverview } from "./get-dashboard-overview"
 
@@ -33,7 +47,7 @@ beforeEach(() => {
 	vi.resetAllMocks()
 	mocks.auth.mockResolvedValue({ id: "user-1" })
 	mocks.budget.mockResolvedValue({ success: true, report: null })
-	mocks.goal.mockResolvedValue({ success: true, goal: null })
+	mocks.plans.mockResolvedValue({ success: true, plans: [] })
 	mocks.debts.mockResolvedValue({ success: true, debts: [] })
 	mocks.events.mockResolvedValue({ success: true, events: [] })
 	mocks.categories.mockResolvedValue({ success: true, categories: [] })
@@ -192,24 +206,35 @@ describe("getDashboardOverview", () => {
 				expect(report.outgoing.actual).toBe(3001)
 			}
 			expect(result.data.goals).toEqual([])
-			expect(mocks.balances).not.toHaveBeenCalled()
 		},
 	)
 
-	it("returns only the supported net-worth goal with current total account balances", async () => {
-		mocks.goal.mockResolvedValue({
+	it("includes active investment plans with a goal, using the confirmed plan balance", async () => {
+		mocks.plans.mockResolvedValue({
 			success: true,
-			goal: { id: "goal-1", targetAmount: 100001 },
+			plans: [
+				plan({
+					startingBalance: 200000,
+					movements: [
+						movement("CONTRIBUTION", 100000),
+						movement("YIELD", 5000),
+						movement("WITHDRAWAL", 30000),
+						movement("CONTRIBUTION", 999, "PLANNED"),
+					],
+				}),
+				plan({ id: "paused", name: "Pausado", isActive: false }),
+				plan({ id: "no-goal", name: "Sem meta", targetAmount: null }),
+			],
 		})
-		mocks.balances.mockResolvedValue({ success: true, totalBalance: -1234 })
 		const result = await getDashboardOverview(2026, 11)
 		expect(result.success && result.data.goals).toEqual([
 			{
-				id: "goal-1",
-				name: "Patrimônio líquido",
-				currentCents: -1234,
-				targetCents: 100001,
+				id: "plan-1",
+				name: "Reserva",
+				currentCents: 275000,
+				targetCents: 600000,
 				href: "/investments",
+				kind: "INVESTMENT",
 			},
 		])
 	})
@@ -248,11 +273,17 @@ describe("getDashboardOverview", () => {
 				},
 			],
 		})
-		mocks.goal.mockResolvedValue({
+		mocks.plans.mockResolvedValue({
 			success: true,
-			goal: { id: "net-worth", targetAmount: 90000 },
+			plans: [
+				plan({
+					id: "net-worth",
+					name: "Patrimônio líquido",
+					targetAmount: 90000,
+					startingBalance: 10000,
+				}),
+			],
 		})
-		mocks.balances.mockResolvedValue({ success: true, totalBalance: 10000 })
 		const result = await getDashboardOverview(2026, 11)
 		expect(result.success && result.data.goals).toEqual([
 			{
@@ -261,6 +292,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 80000,
 				targetCents: 100001,
 				href: "/debts/partial",
+				kind: "DEBT",
 			},
 			{
 				id: "unpaid",
@@ -268,6 +300,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 0,
 				targetCents: 50000,
 				href: "/debts/unpaid",
+				kind: "DEBT",
 			},
 			{
 				id: "paid",
@@ -275,6 +308,7 @@ describe("getDashboardOverview", () => {
 				currentCents: 30000,
 				targetCents: 30000,
 				href: "/debts/paid",
+				kind: "DEBT",
 			},
 			{
 				id: "net-worth",
@@ -282,29 +316,21 @@ describe("getDashboardOverview", () => {
 				currentCents: 10000,
 				targetCents: 90000,
 				href: "/investments",
+				kind: "INVESTMENT",
 			},
 		])
 	})
 
-	it.each([
-		"budget",
-		"goal",
-		"events",
-		"categories",
-		"balances",
-		"debts",
-	] as const)("propagates %s failures", async (source) => {
-		if (source === "balances")
-			mocks.goal.mockResolvedValue({
-				success: true,
-				goal: { id: "goal-1", targetAmount: 100 },
+	it.each(["budget", "plans", "events", "categories", "debts"] as const)(
+		"propagates %s failures",
+		async (source) => {
+			mocks[source].mockResolvedValue({ success: false, error: "Read failed" })
+			expect(await getDashboardOverview(2026, 11)).toEqual({
+				success: false,
+				error: "Read failed",
 			})
-		mocks[source].mockResolvedValue({ success: false, error: "Read failed" })
-		expect(await getDashboardOverview(2026, 11)).toEqual({
-			success: false,
-			error: "Read failed",
-		})
-	})
+		},
+	)
 
 	it("converts unexpected failures to the action error convention", async () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {})

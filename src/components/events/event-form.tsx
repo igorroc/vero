@@ -20,6 +20,10 @@ import {
 	type CreateEventInput,
 } from "@/features/events"
 import { getDebts, registerDebtPayment } from "@/features/debts"
+import {
+	getInvestmentPlans,
+	registerInvestmentContribution,
+} from "@/features/investments"
 import type { Event } from "@prisma/client"
 import type { AccountWithBalance } from "@/features/accounts"
 import type { CategoryWithGroup } from "@/features/categories"
@@ -41,6 +45,12 @@ import {
 	getPayableDebts,
 	type EventDebtLinkState,
 } from "./event-debt-link"
+import {
+	EventInvestmentLink,
+	emptyInvestmentLink,
+	getContributablePlans,
+	type EventInvestmentLinkState,
+} from "./event-investment-link"
 
 interface EventFormProps {
 	isOpen: boolean
@@ -64,6 +74,8 @@ export function EventForm({
 	const [loading, setLoading] = useState(false)
 	const [createAnother, setCreateAnother] = useState(false)
 	const [debtLink, setDebtLink] = useState<EventDebtLinkState>(emptyDebtLink)
+	const [planLink, setPlanLink] =
+		useState<EventInvestmentLinkState>(emptyInvestmentLink)
 	const queryClient = useQueryClient()
 	const formData = useEventFormStore((state) => state.formData)
 	const setFormData = useEventFormStore((state) => state.setFormData)
@@ -78,6 +90,7 @@ export function EventForm({
 	}, [accounts, formData, setFormData])
 	useEffect(() => {
 		if (wasOpen.current && !isOpen) {
+			if (planLink.enabled) setPlanLink(emptyInvestmentLink)
 			if (debtLink.enabled) {
 				setDebtLink(emptyDebtLink)
 				setFormData({ ...formData, categoryId: "", description: "", amount: "" })
@@ -86,7 +99,7 @@ export function EventForm({
 			}
 		}
 		wasOpen.current = isOpen
-	}, [debtLink.enabled, formData, isOpen, setFormData])
+	}, [debtLink.enabled, planLink.enabled, formData, isOpen, setFormData])
 	const debtsQuery = useQuery({
 		queryKey: ["debts"],
 		queryFn: async () => {
@@ -104,6 +117,23 @@ export function EventForm({
 		? payableDebts.find((debt) => debt.id === debtLink.debtId)
 		: undefined
 	const todayInput = formatDateInput(new Date())
+	const plansQuery = useQuery({
+		queryKey: ["investment-plans"],
+		queryFn: async () => {
+			const result = await getInvestmentPlans()
+			if (!result.success) throw new Error(result.error)
+			return result.plans
+		},
+		enabled: isOpen && formData.type === "INVESTMENT",
+		staleTime: 60 * 1000,
+	})
+	const contributablePlans = getContributablePlans(plansQuery.data ?? [])
+	const canLinkPlan =
+		formData.type === "INVESTMENT" && contributablePlans.length > 0
+	const planLinkActive = canLinkPlan && planLink.enabled
+	const linkedPlan = planLinkActive
+		? contributablePlans.find((plan) => plan.id === planLink.planId)
+		: undefined
 	const selectedAccount = accounts.find(
 		(account) => account.id === formData.accountId,
 	)
@@ -139,6 +169,19 @@ export function EventForm({
 			date: formData.date > todayInput ? todayInput : formData.date,
 		})
 	}
+	const handlePlanToggle = (enabled: boolean) => {
+		setPlanLink({ ...emptyInvestmentLink, enabled })
+	}
+	const handlePlanChange = (planId: string) => {
+		const plan = contributablePlans.find((item) => item.id === planId)
+		if (!plan) return
+		setPlanLink({ enabled: true, planId })
+		setFormData({
+			...formData,
+			description: `Aporte - ${plan.name}`,
+			amount: String(plan.amount / 100),
+		})
+	}
 	const handleDebtToggle = (enabled: boolean) => {
 		setDebtLink({ ...emptyDebtLink, enabled })
 		if (!enabled) setFormData({ ...formData, categoryId: "" })
@@ -163,10 +206,68 @@ export function EventForm({
 			!formData.accountId ||
 			!formData.description ||
 			!formData.amount ||
-			(formData.type !== "TRANSFER" && !linkActive && !formData.categoryId) ||
+			(formData.type !== "TRANSFER" &&
+				!linkActive &&
+				!planLinkActive &&
+				!formData.categoryId) ||
 			(formData.type === "TRANSFER" && !formData.destinationAccountId)
 		) {
 			toast.error("Por favor, preencha todos os campos obrigatórios")
+			return
+		}
+
+		if (planLinkActive) {
+			if (!linkedPlan) {
+				toast.error("Selecione o plano de investimento")
+				return
+			}
+			if (linkedPlan.accountId === formData.accountId) {
+				toast.error(
+					"A conta de origem deve ser diferente da conta do plano",
+				)
+				return
+			}
+			setLoading(true)
+			const contributionDate = dateFromInput(formData.date)
+			const optimisticEventId = notifyOptimisticCreate(
+				buildOptimisticEvent({
+					accountId: formData.accountId,
+					destinationAccountId: linkedPlan.accountId,
+					description: formData.description,
+					amount: -amountCents,
+					type: "TRANSFER",
+					status:
+						contributionDate.getTime() <= Date.now() ? "CONFIRMED" : "PLANNED",
+					date: contributionDate,
+				}),
+			)
+			const result = await registerInvestmentContribution({
+				planId: linkedPlan.id,
+				fromAccountId: formData.accountId,
+				amount: parseFloat(formData.amount.replace(",", ".")),
+				date: contributionDate,
+				description: formData.description,
+			})
+			if (result.success) {
+				toast.success(
+					result.confirmed
+						? `Aporte registrado em ${linkedPlan.name}`
+						: `Aporte agendado em ${linkedPlan.name}`,
+				)
+				if (result.warning) toast.warning(result.warning)
+				void queryClient.invalidateQueries({ queryKey: ["investment-plans"] })
+				onSuccess(result.event, optimisticEventId)
+				setPlanLink(emptyInvestmentLink)
+				setFormData({ ...formData, description: "", amount: "" })
+				if (!createAnother) {
+					setCreateAnother(false)
+					onClose()
+				}
+			} else {
+				notifyOptimisticError(optimisticEventId)
+				toast.error(result.error)
+			}
+			setLoading(false)
 			return
 		}
 
@@ -325,7 +426,7 @@ export function EventForm({
 				</ModalHeader>
 				<ModalBody className="gap-3 sm:gap-4">
 					<Select
-						label="Conta"
+						label={planLinkActive ? "Conta de origem" : "Conta"}
 						size="sm"
 						selectedKeys={formData.accountId ? [formData.accountId] : []}
 						onSelectionChange={(keys) => {
@@ -400,6 +501,7 @@ export function EventForm({
 									destinationAccountId: "",
 								})
 								setDebtLink(emptyDebtLink)
+								setPlanLink(emptyInvestmentLink)
 							}}
 							isRequired
 							classNames={{
@@ -465,6 +567,18 @@ export function EventForm({
 						/>
 					)}
 
+					{canLinkPlan && (
+						<EventInvestmentLink
+							plans={contributablePlans}
+							value={planLink}
+							sourceAccountId={formData.accountId}
+							amountCents={amountCents}
+							isFuture={formData.date > todayInput}
+							onToggle={handlePlanToggle}
+							onPlanChange={handlePlanChange}
+						/>
+					)}
+
 					{linkActive && (
 						<Input
 							label="Categoria"
@@ -476,7 +590,7 @@ export function EventForm({
 						/>
 					)}
 
-					{formData.type !== "TRANSFER" && !linkActive && (
+					{formData.type !== "TRANSFER" && !linkActive && !planLinkActive && (
 						<>
 							<EventCategorySelect
 								categories={eventCategories}

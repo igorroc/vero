@@ -22,10 +22,18 @@ export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
 				id: eventId,
 				userId: user.id,
 			},
+			select: { id: true, investmentMovement: { select: { id: true } } },
 		})
 
 		if (!existing) {
 			return { success: false, error: "Event not found" }
+		}
+		if (existing.investmentMovement) {
+			return {
+				success: false,
+				error:
+					"Este lançamento é um aporte de um plano de investimento. Exclua-o pela tela de Investimentos.",
+			}
 		}
 
 		await prisma.event.delete({

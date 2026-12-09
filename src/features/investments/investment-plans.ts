@@ -2,7 +2,11 @@
 
 import prisma from "@/lib/db"
 import { getUserBySession } from "@/lib/auth"
-import type { InvestmentPlan, InvestmentFrequency } from "@prisma/client"
+import type {
+	InvestmentPlan,
+	InvestmentFrequency,
+	Prisma,
+} from "@prisma/client"
 import { dollarsToCents } from "@/types/finance"
 import { canUse } from "@/features/billing"
 import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
@@ -11,8 +15,34 @@ import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
 // GET
 // ============================================
 
+const planInclude = {
+	account: { select: { name: true, type: true } },
+	movements: {
+		orderBy: { createdAt: "desc" },
+		select: {
+			id: true,
+			kind: true,
+			amount: true,
+			event: {
+				select: {
+					id: true,
+					status: true,
+					date: true,
+					description: true,
+					accountId: true,
+				},
+			},
+		},
+	},
+} satisfies Prisma.InvestmentPlanInclude
+
+export type InvestmentPlanWithDetails = Prisma.InvestmentPlanGetPayload<{
+	include: typeof planInclude
+}>
+
 export type GetInvestmentPlansResult =
-	{ success: true; plans: InvestmentPlan[] } | { success: false; error: string }
+	| { success: true; plans: InvestmentPlanWithDetails[] }
+	| { success: false; error: string }
 
 export async function getInvestmentPlans(): Promise<GetInvestmentPlansResult> {
 	try {
@@ -24,11 +54,7 @@ export async function getInvestmentPlans(): Promise<GetInvestmentPlansResult> {
 			where: {
 				userId: user.id,
 			},
-			include: {
-				account: {
-					select: { name: true, type: true },
-				},
-			},
+			include: planInclude,
 			orderBy: { createdAt: "asc" },
 		})
 
@@ -51,6 +77,9 @@ export interface CreateInvestmentPlanInput {
 	dayOfExecution?: number // Day of month/week
 	startDate: Date
 	endDate?: Date | null
+	targetAmount?: number | null // In dollars
+	targetDate?: Date | null
+	startingBalance?: number // In dollars
 }
 
 export type CreateInvestmentPlanResult =
@@ -102,6 +131,9 @@ export async function createInvestmentPlan(
 			}
 		}
 
+		const goalError = validateGoal(input)
+		if (goalError) return { success: false, error: goalError }
+
 		const plan = await prisma.investmentPlan.create({
 			data: {
 				userId: user.id,
@@ -113,6 +145,11 @@ export async function createInvestmentPlan(
 				startDate: input.startDate,
 				endDate: input.endDate,
 				isActive: true,
+				targetAmount: input.targetAmount
+					? dollarsToCents(input.targetAmount)
+					: null,
+				targetDate: input.targetAmount ? (input.targetDate ?? null) : null,
+				startingBalance: dollarsToCents(input.startingBalance ?? 0),
 			},
 		})
 
@@ -135,6 +172,9 @@ export interface UpdateInvestmentPlanInput {
 	dayOfExecution?: number
 	endDate?: Date | null
 	isActive?: boolean
+	targetAmount?: number | null // In dollars; null removes the goal
+	targetDate?: Date | null
+	startingBalance?: number // In dollars
 }
 
 export type UpdateInvestmentPlanResult =
@@ -199,6 +239,40 @@ export async function updateInvestmentPlan(
 		}
 		if (input.isActive !== undefined) {
 			updateData.isActive = input.isActive
+		}
+		if (
+			input.targetAmount !== undefined ||
+			input.targetDate !== undefined ||
+			input.startingBalance !== undefined
+		) {
+			const goalError = validateGoal({
+				targetAmount:
+					input.targetAmount === undefined
+						? existing.targetAmount === null
+							? null
+							: existing.targetAmount / 100
+						: input.targetAmount,
+				targetDate:
+					input.targetAmount === null
+						? null
+						: input.targetDate === undefined
+							? existing.targetDate
+							: input.targetDate,
+				startingBalance: input.startingBalance,
+			})
+			if (goalError) return { success: false, error: goalError }
+		}
+		if (input.targetAmount !== undefined) {
+			updateData.targetAmount = input.targetAmount
+				? dollarsToCents(input.targetAmount)
+				: null
+			if (!input.targetAmount) updateData.targetDate = null
+		}
+		if (input.targetDate !== undefined && input.targetAmount !== null) {
+			updateData.targetDate = input.targetDate
+		}
+		if (input.startingBalance !== undefined) {
+			updateData.startingBalance = dollarsToCents(input.startingBalance)
 		}
 
 		const plan = await prisma.investmentPlan.update({
@@ -275,4 +349,18 @@ export async function getTotalMonthlyInvestment(): Promise<number> {
 	return plans.reduce((total, plan) => {
 		return total + getMonthlyInvestmentAmount(plan)
 	}, 0)
+}
+
+function validateGoal(input: {
+	targetAmount?: number | null
+	targetDate?: Date | null
+	startingBalance?: number
+}): string | null {
+	if (input.targetAmount != null && input.targetAmount < 0)
+		return "A meta do plano deve ser positiva"
+	if (input.startingBalance != null && input.startingBalance < 0)
+		return "O saldo inicial não pode ser negativo"
+	if (input.targetDate && !input.targetAmount)
+		return "Informe o valor da meta para usar uma data alvo"
+	return null
 }

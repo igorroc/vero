@@ -7,6 +7,7 @@ import {
 	getInvestmentPlans,
 	createInvestmentPlan,
 	deleteInvestmentPlan,
+	deleteInvestmentMovement,
 	updateInvestmentPlan,
 	getMonthlyInvestmentAmount,
 	type CreateInvestmentPlanInput,
@@ -15,86 +16,93 @@ import {
 	getAccountBalances,
 	type AccountWithBalance,
 } from "@/features/accounts"
-import { getNetWorthSummary } from "@/features/goals"
 import {
+	centsToDollars,
 	dateFromInput,
 	formatCurrency,
 	formatDateInput,
-	type NetWorthSummary,
 } from "@/types/finance"
 import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
 import { toast } from "react-toastify"
-import { Plus, TrendingUp, PiggyBank, AlertTriangle } from "lucide-react"
+import {
+	Plus,
+	TrendingUp,
+	PiggyBank,
+	AlertTriangle,
+	Wallet,
+} from "lucide-react"
 import { StatCard } from "@/components/ui/stat-card"
 import { InvestmentPlanCard } from "./investment-plan-card"
 import { InvestmentPlanDeleteModal } from "./investment-plan-delete-modal"
+import { InvestmentContributionModal } from "./investment-contribution-modal"
 import { InvestmentsListSkeleton } from "./investments-skeleton"
 import {
 	InvestmentPlanCreationModal,
 	type InvestmentPlanCreationFormData,
 } from "./investment-plan-creation-modal"
 import type { InvestmentPlanWithAccount } from "./investment-plan-types"
-import type { InvestmentPlan } from "@prisma/client"
+import { getPlanProgress } from "./investment-plan-progress"
+
+const emptyForm = (accountId = ""): InvestmentPlanCreationFormData => ({
+	accountId,
+	name: "",
+	amount: "",
+	frequency: "MONTHLY",
+	dayOfExecution: "1",
+	startDate: formatDateInput(new Date()),
+	targetAmount: "",
+	targetDate: "",
+	startingBalance: "",
+})
 
 export function InvestmentsList() {
 	const [plans, setPlans] = useState<InvestmentPlanWithAccount[]>([])
+	const [allAccounts, setAllAccounts] = useState<AccountWithBalance[]>([])
 	const [accounts, setAccounts] = useState<AccountWithBalance[]>([])
 	const [totalBalance, setTotalBalance] = useState<number | null>(null)
-	const [goal, setGoal] = useState<NetWorthSummary | null>(null)
 	const [planToDelete, setPlanToDelete] =
+		useState<InvestmentPlanWithAccount | null>(null)
+	const [planToContribute, setPlanToContribute] =
+		useState<InvestmentPlanWithAccount | null>(null)
+	const [editingPlan, setEditingPlan] =
 		useState<InvestmentPlanWithAccount | null>(null)
 	const [deleting, setDeleting] = useState(false)
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
 	const { isOpen, onOpen, onClose } = useDisclosure()
 	const [formLoading, setFormLoading] = useState(false)
-	const [formData, setFormData] = useState<InvestmentPlanCreationFormData>({
-		accountId: "",
-		name: "",
-		amount: "",
-		frequency: "MONTHLY" as "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "YEARLY",
-		dayOfExecution: "1",
-		startDate: formatDateInput(new Date()),
-		endDate: "",
-	})
+	const [formData, setFormData] =
+		useState<InvestmentPlanCreationFormData>(emptyForm())
 
 	useEffect(() => {
 		loadData()
 	}, [])
 
-	const loadData = async () => {
-		setLoading(true)
+	/** `silent` mantém a tela visível ao recarregar após uma ação. */
+	const loadData = async (silent = false) => {
+		if (!silent) setLoading(true)
 		setError(null)
 
-		// Load accounts (investment accounts)
 		const accountsResult = await getAccountBalances()
 		if (accountsResult.success) {
-			setTotalBalance(accountsResult.totalBalance)
-			setAccounts(
-				accountsResult.accounts.filter((a) => a.type === "INVESTMENT"),
+			const investmentAccounts = accountsResult.accounts.filter(
+				(a) => a.type === "INVESTMENT",
 			)
-			if (
-				accountsResult.accounts.filter((a) => a.type === "INVESTMENT").length >
-					0 &&
-				!formData.accountId
-			) {
-				setFormData((prev) => ({
-					...prev,
-					accountId: accountsResult.accounts.filter(
-						(a) => a.type === "INVESTMENT",
-					)[0].id,
-				}))
+			setAllAccounts(accountsResult.accounts)
+			setTotalBalance(accountsResult.totalBalance)
+			setAccounts(investmentAccounts)
+			if (investmentAccounts.length > 0) {
+				setFormData((prev) =>
+					prev.accountId
+						? prev
+						: { ...prev, accountId: investmentAccounts[0].id },
+				)
 			}
 		}
 
-		// Load net worth goal (optional): used for warnings and the summary card
-		const goalResult = await getNetWorthSummary()
-		setGoal(goalResult.success ? goalResult.summary : null)
-
-		// Load plans
 		const plansResult = await getInvestmentPlans()
 		if (plansResult.success) {
-			setPlans(plansResult.plans as InvestmentPlanWithAccount[])
+			setPlans(plansResult.plans)
 		} else {
 			setError(plansResult.error)
 		}
@@ -102,7 +110,37 @@ export function InvestmentsList() {
 		setLoading(false)
 	}
 
-	const handleCreate = async () => {
+	const openCreate = () => {
+		setEditingPlan(null)
+		setFormData(emptyForm(accounts[0]?.id ?? ""))
+		onOpen()
+	}
+
+	const openEdit = (plan: InvestmentPlanWithAccount) => {
+		setEditingPlan(plan)
+		setFormData({
+			accountId: plan.accountId,
+			name: plan.name,
+			amount: String(centsToDollars(plan.amount)),
+			frequency: plan.frequency,
+			dayOfExecution: String(plan.dayOfExecution),
+			startDate: formatDateInput(new Date(plan.startDate)),
+			targetAmount:
+				plan.targetAmount !== null
+					? String(centsToDollars(plan.targetAmount))
+					: "",
+			targetDate: plan.targetDate
+				? formatDateInput(new Date(plan.targetDate))
+				: "",
+			startingBalance:
+				plan.startingBalance > 0
+					? String(centsToDollars(plan.startingBalance))
+					: "",
+		})
+		onOpen()
+	}
+
+	const handleSave = async () => {
 		if (!formData.accountId || !formData.name || !formData.amount) {
 			toast.error("Por favor, preencha todos os campos obrigatórios")
 			return
@@ -117,38 +155,62 @@ export function InvestmentsList() {
 			)
 			return
 		}
-		if (formData.endDate && formData.endDate < formData.startDate) {
-			toast.error("A data de término deve ser posterior à data de início")
+		const toNumber = (value: string) => Number(value.replace(",", "."))
+		const targetAmount = formData.targetAmount
+			? toNumber(formData.targetAmount)
+			: null
+		const startingBalance = formData.startingBalance
+			? toNumber(formData.startingBalance)
+			: 0
+		if (targetAmount !== null && !(targetAmount > 0)) {
+			toast.error("A meta deve ser maior que zero")
+			return
+		}
+		if (!Number.isFinite(startingBalance) || startingBalance < 0) {
+			toast.error("O saldo acumulado não pode ser negativo")
+			return
+		}
+		const targetDate =
+			targetAmount !== null && formData.targetDate
+				? dateFromInput(formData.targetDate)
+				: null
+		if (targetDate && targetDate <= new Date()) {
+			toast.error("A data alvo deve ser futura")
 			return
 		}
 
 		setFormLoading(true)
+		const amount = toNumber(formData.amount)
 
-		const input: CreateInvestmentPlanInput = {
-			accountId: formData.accountId,
-			name: formData.name,
-			amount: parseFloat(formData.amount.replace(",", ".")),
-			frequency: formData.frequency,
-			dayOfExecution: day,
-			startDate: dateFromInput(formData.startDate),
-			endDate: formData.endDate ? dateFromInput(formData.endDate) : null,
-		}
-
-		const result = await createInvestmentPlan(input)
+		const result = editingPlan
+			? await updateInvestmentPlan({
+					id: editingPlan.id,
+					name: formData.name,
+					amount,
+					frequency: formData.frequency,
+					dayOfExecution: day,
+					targetAmount,
+					targetDate,
+					startingBalance,
+				})
+			: await createInvestmentPlan({
+					accountId: formData.accountId,
+					name: formData.name,
+					amount,
+					frequency: formData.frequency,
+					dayOfExecution: day,
+					startDate: dateFromInput(formData.startDate),
+					targetAmount,
+					targetDate,
+					startingBalance,
+				} satisfies CreateInvestmentPlanInput)
 
 		if (result.success) {
-			toast.success("Plano de investimento criado")
-			loadData()
+			toast.success(
+				editingPlan ? "Plano atualizado" : "Plano de investimento criado",
+			)
+			loadData(true)
 			onClose()
-			setFormData({
-				accountId: accounts[0]?.id || "",
-				name: "",
-				amount: "",
-				frequency: "MONTHLY",
-				dayOfExecution: "1",
-				startDate: formatDateInput(new Date()),
-				endDate: "",
-			})
 		} else {
 			toast.error(result.error)
 		}
@@ -156,7 +218,7 @@ export function InvestmentsList() {
 		setFormLoading(false)
 	}
 
-	const handleToggleActive = async (plan: InvestmentPlan) => {
+	const handleToggleActive = async (plan: InvestmentPlanWithAccount) => {
 		const result = await updateInvestmentPlan({
 			id: plan.id,
 			isActive: !plan.isActive,
@@ -164,7 +226,7 @@ export function InvestmentsList() {
 
 		if (result.success) {
 			toast.success(plan.isActive ? "Plano pausado" : "Plano ativado")
-			loadData()
+			loadData(true)
 		} else {
 			toast.error(result.error)
 		}
@@ -177,52 +239,111 @@ export function InvestmentsList() {
 		if (result.success) {
 			toast.success("Plano excluído")
 			setPlanToDelete(null)
-			loadData()
+			loadData(true)
 		} else {
 			toast.error(result.error)
 		}
 		setDeleting(false)
 	}
 
-	// Calculate totals
-	const totalMonthlyInvestment = plans
-		.filter((p) => p.isActive)
-		.reduce((sum, plan) => sum + getMonthlyInvestmentAmount(plan), 0)
+	const handleDeleteMovement = async (movementId: string) => {
+		if (!confirm("Excluir esta movimentação? O lançamento também será removido."))
+			return
+		const result = await deleteInvestmentMovement(movementId)
+		if (result.success) {
+			toast.success("Movimentação excluída")
+			loadData(true)
+		} else {
+			toast.error(result.error)
+		}
+	}
+
+	// Totals
+	const activePlans = plans.filter((p) => p.isActive)
+	const totalMonthlyInvestment = activePlans.reduce(
+		(sum, plan) => sum + getMonthlyInvestmentAmount(plan),
+		0,
+	)
+	const progresses = plans.map((plan) => getPlanProgress(plan))
+	const totalInPlans = progresses.reduce((sum, p) => sum + p.balance, 0)
+	const achievedCount = progresses.filter((p) => p.status === "ACHIEVED").length
+	const activeProgresses = plans
+		.map((plan, index) => ({ plan, progress: progresses[index] }))
+		.filter(({ plan }) => plan.isActive)
+	const monthContributed = activeProgresses.reduce(
+		(sum, { progress }) => sum + progress.monthContributions,
+		0,
+	)
+	const monthPlanned = activeProgresses.reduce(
+		(sum, { progress }) => sum + progress.plannedMonthly,
+		0,
+	)
+	const monthMissing = Math.max(0, monthPlanned - monthContributed)
+	const scheduled = activeProgresses.reduce(
+		(sum, { progress }) => sum + progress.plannedContributions,
+		0,
+	)
 
 	if (loading) return <InvestmentsListSkeleton />
 
-	const missingMonthly = goal
-		? goal.requiredMonthlyInvestment - totalMonthlyInvestment
-		: 0
+	// Planos com meta e prazo: quanto aportar por mês para chegar a tempo
+	const deadlinePlans = activeProgresses.filter(
+		({ progress }) =>
+			progress.requiredMonthly !== null && progress.status !== "ACHIEVED",
+	)
+	const requiredMonthlyTotal = deadlinePlans.reduce(
+		(sum, { progress }) => sum + (progress.requiredMonthly ?? 0),
+		0,
+	)
+	const deadlinePlannedTotal = deadlinePlans.reduce(
+		(sum, { progress }) => sum + progress.plannedMonthly,
+		0,
+	)
+	const missingMonthly = requiredMonthlyTotal - deadlinePlannedTotal
 
 	return (
 		<div className="space-y-6">
 			{/* Summary cards */}
-			<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+			<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
 				<StatCard
-					title="Planos Ativos"
-					value={plans.filter((p) => p.isActive).length.toString()}
-					subtitle={`${plans.length} plano(s) total`}
+					title="Saldo nos planos"
+					value={formatCurrency(totalInPlans)}
+					subtitle={`${activePlans.length} ativo(s) de ${plans.length} plano(s)${
+						achievedCount > 0 ? ` · ${achievedCount} meta(s) atingida(s)` : ""
+					}`}
 					icon={TrendingUp}
 					variant="info"
 				/>
-				{goal ? (
+				<StatCard
+					title="Aportes do mês"
+					value={`${formatCurrency(monthContributed)}`}
+					subtitle={
+						monthPlanned === 0
+							? "Nenhum plano ativo"
+							: monthMissing > 0
+								? `de ${formatCurrency(monthPlanned)} planejados · faltam ${formatCurrency(monthMissing)}${
+										scheduled > 0
+											? ` (${formatCurrency(scheduled)} agendados)`
+											: ""
+									}`
+								: `de ${formatCurrency(monthPlanned)} planejados · cumprido`
+					}
+					icon={Wallet}
+					variant={
+						monthPlanned > 0 && monthMissing === 0 ? "positive" : "default"
+					}
+				/>
+				{deadlinePlans.length > 0 ? (
 					<StatCard
 						title="Aporte mensal necessário"
-						value={formatCurrency(goal.requiredMonthlyInvestment)}
+						value={formatCurrency(requiredMonthlyTotal)}
 						subtitle={
-							goal.status === "ACHIEVED"
-								? "Meta de patrimônio atingida"
-								: missingMonthly > 0
-									? `Seus planos somam ${formatCurrency(totalMonthlyInvestment)} por mês: faltam ${formatCurrency(missingMonthly)}`
-									: `Seus planos somam ${formatCurrency(totalMonthlyInvestment)} por mês: meta coberta`
+							missingMonthly > 0
+								? `Para as metas com prazo. Seus planos somam ${formatCurrency(deadlinePlannedTotal)} por mês: faltam ${formatCurrency(missingMonthly)}`
+								: `Para as metas com prazo. Seus planos somam ${formatCurrency(deadlinePlannedTotal)} por mês: cobertos`
 						}
 						icon={PiggyBank}
-						variant={
-							goal.status === "ACHIEVED" || missingMonthly <= 0
-								? "positive"
-								: "warning"
-						}
+						variant={missingMonthly > 0 ? "warning" : "positive"}
 					/>
 				) : (
 					<StatCard
@@ -237,16 +358,16 @@ export function InvestmentsList() {
 
 			{/* No investment accounts warning */}
 			{accounts.length === 0 && (
-				<div className="modern-card p-5 border-l-4 border-l-yellow-500">
+				<div className="modern-card border-l-4 border-l-yellow-500 p-5">
 					<div className="flex items-start gap-3">
-						<div className="p-2 bg-yellow-100 rounded-lg">
-							<AlertTriangle className="w-5 h-5 text-yellow-600" />
+						<div className="rounded-lg bg-yellow-100 p-2">
+							<AlertTriangle className="h-5 w-5 text-yellow-600" />
 						</div>
 						<div>
 							<h3 className="font-semibold text-slate-900 dark:text-white">
 								Sem Contas de Investimento
 							</h3>
-							<p className="text-sm text-slate-500 mt-1">
+							<p className="mt-1 text-sm text-slate-500">
 								Crie uma conta de investimento primeiro para configurar planos
 								de investimento.
 							</p>
@@ -273,9 +394,9 @@ export function InvestmentsList() {
 				</div>
 				<Button
 					color="primary"
-					onPress={onOpen}
+					onPress={openCreate}
 					isDisabled={accounts.length === 0}
-					startContent={<Plus className="w-4 h-4" />}
+					startContent={<Plus className="h-4 w-4" />}
 				>
 					Novo Plano
 				</Button>
@@ -283,9 +404,14 @@ export function InvestmentsList() {
 
 			{/* Error state */}
 			{error && (
-				<div className="modern-card p-5 border-l-4 border-l-red-500">
+				<div className="modern-card border-l-4 border-l-red-500 p-5">
 					<p className="text-red-600">{error}</p>
-					<Button color="primary" size="sm" className="mt-2" onPress={loadData}>
+					<Button
+						color="primary"
+						size="sm"
+						className="mt-2"
+						onPress={() => loadData()}
+					>
 						Tentar Novamente
 					</Button>
 				</div>
@@ -294,10 +420,10 @@ export function InvestmentsList() {
 			{/* Plans list */}
 			{!error && plans.length === 0 && (
 				<div className="modern-card p-12 text-center">
-					<TrendingUp className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+					<TrendingUp className="mx-auto mb-3 h-12 w-12 text-slate-300" />
 					<p className="text-slate-500">Nenhum plano de investimento ainda.</p>
 					{accounts.length > 0 && (
-						<Button color="primary" className="mt-4" onPress={onOpen}>
+						<Button color="primary" className="mt-4" onPress={openCreate}>
 							Criar seu primeiro plano
 						</Button>
 					)}
@@ -311,8 +437,11 @@ export function InvestmentsList() {
 							key={plan.id}
 							plan={plan}
 							totalMonthly={totalMonthlyInvestment}
+							onContribute={setPlanToContribute}
+							onEdit={openEdit}
 							onToggleActive={handleToggleActive}
 							onDelete={setPlanToDelete}
+							onDeleteMovement={handleDeleteMovement}
 						/>
 					))}
 				</div>
@@ -324,10 +453,16 @@ export function InvestmentsList() {
 				accounts={accounts}
 				formData={formData}
 				setFormData={setFormData}
-				onCreate={handleCreate}
+				onCreate={handleSave}
 				isLoading={formLoading}
-				goalTarget={goal?.targetNetWorth ?? null}
+				mode={editingPlan ? "edit" : "create"}
 				totalBalance={totalBalance}
+			/>
+			<InvestmentContributionModal
+				plan={planToContribute}
+				accounts={allAccounts}
+				onClose={() => setPlanToContribute(null)}
+				onSuccess={() => loadData(true)}
 			/>
 			<InvestmentPlanDeleteModal
 				planName={planToDelete?.name ?? null}
