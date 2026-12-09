@@ -160,8 +160,12 @@ export async function deleteInvestmentMovement(
 		})
 		if (!movement) return { success: false, error: "Movimentação não encontrada" }
 		await prisma.$transaction([
-			prisma.investmentMovement.delete({ where: { id: movement.id } }),
-			prisma.event.delete({ where: { id: movement.eventId } }),
+			prisma.investmentMovement.delete({
+				where: { id: movement.id, plan: { userId: user.id } },
+			}),
+			prisma.event.delete({
+				where: { id: movement.eventId, userId: user.id },
+			}),
 		])
 		return { success: true }
 	} catch (error) {

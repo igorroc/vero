@@ -151,7 +151,7 @@ export async function updateDebt(
 		await prisma.$transaction(
 			async (tx) => {
 				await tx.debt.update({
-					where: { id: input.debtId },
+					where: { id: input.debtId, userId: user.id },
 					data: {
 						creditor: summary.creditor.after,
 						description: summary.description.after,
@@ -159,7 +159,7 @@ export async function updateDebt(
 						totalAmount: summary.totalAmount.after,
 					},
 				})
-				await persistDebtReplan(tx, input.debtId, plan)
+				await persistDebtReplan(tx, user.id, input.debtId, plan)
 			},
 			{ isolationLevel: "Serializable" },
 		)
@@ -271,7 +271,7 @@ export async function deleteDebt(
 						userId: user.id,
 					},
 				})
-			await tx.debt.delete({ where: { id: debt.id } })
+			await tx.debt.delete({ where: { id: debt.id, userId: user.id } })
 		})
 		return { success: true }
 	} catch (error) {

@@ -234,14 +234,14 @@ export async function updateEvent(
 								Math.abs(updateData.amount as number),
 							)
 							return tx.event.update({
-								where: { id: input.id },
+								where: { id: input.id, userId: user.id },
 								data: updateData,
 							})
 						},
 						{ isolationLevel: "Serializable" },
 					)
 				: await prisma.event.update({
-						where: { id: input.id },
+						where: { id: input.id, userId: user.id },
 						data: updateData,
 					})
 

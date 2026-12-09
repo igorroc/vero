@@ -49,7 +49,7 @@ export async function updateTransfer(input: UpdateTransferInput) {
 			} as const
 		}
 		await prisma.event.update({
-			where: { id: transfer.id },
+			where: { id: transfer.id, userId: user.id },
 			data: { description, amount: -amount, date: input.date },
 		})
 		return { success: true } as const

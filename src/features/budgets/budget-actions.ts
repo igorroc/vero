@@ -234,7 +234,9 @@ export async function deleteBudgetItem(budgetItemId: string) {
 				success: false,
 				error: "Item de orçamento não encontrado",
 			} as const
-		await prisma.budgetItem.delete({ where: { id: item.id } })
+		await prisma.budgetItem.delete({
+			where: { id: item.id, budget: { userId: user.id } },
+		})
 		return { success: true } as const
 	} catch (error) {
 		console.error("Failed to delete budget item:", error)

@@ -45,7 +45,7 @@ export async function updateCategory(
 			return { success: false, error: "Grupo de categoria inválido" }
 
 		await prisma.category.update({
-			where: { id: category.id },
+			where: { id: category.id, userId: user.id },
 			data: { name, categoryGroupId: categoryGroup.id },
 		})
 

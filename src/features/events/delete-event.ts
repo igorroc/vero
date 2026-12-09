@@ -48,7 +48,7 @@ export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
 		}
 
 		await prisma.event.delete({
-			where: { id: eventId },
+			where: { id: eventId, userId: user.id },
 		})
 
 		return { success: true }
@@ -107,7 +107,7 @@ export async function deleteRecurrence(
 
 		// Delete the template itself
 		await prisma.event.delete({
-			where: { id: templateId },
+			where: { id: templateId, userId: user.id },
 		})
 
 		return { success: true }

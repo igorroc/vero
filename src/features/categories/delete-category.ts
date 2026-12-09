@@ -32,7 +32,9 @@ export async function deleteCategory(
 			}
 		}
 
-		await prisma.category.delete({ where: { id: categoryId } })
+		await prisma.category.delete({
+			where: { id: categoryId, userId: user.id },
+		})
 		return { success: true }
 	} catch (error) {
 		console.error("Failed to delete category:", error)

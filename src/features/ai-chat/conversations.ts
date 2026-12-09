@@ -195,7 +195,7 @@ export async function renameConversation(
 		const row = await ownedConversation(user.id, conversationId)
 		if (!row) return { success: false, error: "Conversation not found" }
 		await chatDb().aiConversation.update({
-			where: { id: conversationId },
+			where: { id: conversationId, userId: user.id },
 			data: { title: clean },
 		})
 		return { success: true }
@@ -214,7 +214,9 @@ export async function deleteConversation(
 		if (!user) return { success: false, error: "Not authenticated" }
 		const row = await ownedConversation(user.id, conversationId)
 		if (!row) return { success: false, error: "Conversation not found" }
-		await chatDb().aiConversation.delete({ where: { id: conversationId } })
+		await chatDb().aiConversation.delete({
+			where: { id: conversationId, userId: user.id },
+		})
 		return { success: true }
 	} catch (error) {
 		console.error("Failed to delete conversation:", error)
@@ -241,7 +243,7 @@ export async function saveChatMessage(
 			data: { conversationId, role, content: text },
 		})
 		await chatDb().aiConversation.update({
-			where: { id: conversationId },
+			where: { id: conversationId, userId },
 			data: { updatedAt: new Date() },
 		})
 		return true
@@ -282,7 +284,7 @@ export async function ensureConversationTitle(
 			}
 		}
 		await chatDb().aiConversation.update({
-			where: { id: conversationId },
+			where: { id: conversationId, userId },
 			data: { title },
 		})
 	} catch (error) {
