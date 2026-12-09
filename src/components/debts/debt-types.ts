@@ -2,6 +2,7 @@ import type { DebtWithDetails } from "@/features/debts"
 
 export type DebtView = DebtWithDetails & { outstandingAmount: number }
 export type DebtInstallment = DebtView["installments"][number]
+export type DebtPaymentView = DebtInstallment["payments"][number]
 
 export type DebtFormState = {
 	creditor: string

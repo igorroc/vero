@@ -22,7 +22,11 @@ export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
 				id: eventId,
 				userId: user.id,
 			},
-			select: { id: true, investmentMovement: { select: { id: true } } },
+			select: {
+				id: true,
+				investmentMovement: { select: { id: true } },
+				debtPayment: { select: { id: true } },
+			},
 		})
 
 		if (!existing) {
@@ -33,6 +37,13 @@ export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
 				success: false,
 				error:
 					"Este lançamento é um aporte de um plano de investimento. Exclua-o pela tela de Investimentos.",
+			}
+		}
+		if (existing.debtPayment) {
+			return {
+				success: false,
+				error:
+					"Este lançamento é um pagamento de dívida. Para removê-lo, exclua a dívida pela tela de Dívidas e escolha excluir os pagamentos.",
 			}
 		}
 

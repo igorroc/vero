@@ -11,7 +11,11 @@ import type {
 	RecurrenceFrequency,
 } from "@prisma/client"
 import { dollarsToCents } from "@/types/finance"
-import { canManageInvestmentResource } from "@/features/billing"
+import { canManageInvestmentResource, canUse } from "@/features/billing"
+import {
+	applyDebtPaymentAmountChange,
+	DebtChangeError,
+} from "@/features/debts/debt-plan-persistence"
 
 export interface UpdateEventInput {
 	id: string
@@ -46,11 +50,50 @@ export async function updateEvent(
 				id: input.id,
 				userId: user.id,
 			},
-			include: { account: { select: { type: true } } },
+			include: {
+				account: { select: { type: true } },
+				debtPayment: { select: { id: true } },
+			},
 		})
 
 		if (!existing) {
 			return { success: false, error: "Event not found" }
+		}
+
+		// A debt payment is a confirmed past expense tied to an installment: only
+		// its amount, date, account and text can change, and the amount is
+		// reflected in the debt.
+		const debtPayment = existing.debtPayment
+		if (debtPayment) {
+			if (input.type !== undefined && input.type !== existing.type)
+				return {
+					success: false,
+					error: "O tipo de um pagamento de dívida não pode ser alterado",
+				}
+			if (
+				input.categoryId !== undefined &&
+				input.categoryId !== existing.categoryId
+			)
+				return {
+					success: false,
+					error: "A categoria de um pagamento de dívida não pode ser alterada",
+				}
+			if (input.status !== undefined && input.status !== "CONFIRMED")
+				return {
+					success: false,
+					error: "Um pagamento de dívida não pode ser cancelado ou planejado",
+				}
+			if (input.date !== undefined && input.date.getTime() > Date.now())
+				return {
+					success: false,
+					error: "O pagamento de dívida deve ter data de hoje ou anterior",
+				}
+			if (!(await canUse(user.id, "debt-payments.manage")))
+				return {
+					success: false,
+					error:
+						"O plano atual não permite alterar pagamentos de dívidas.",
+				}
 		}
 
 		let accountTypes = [existing.account.type]
@@ -176,13 +219,36 @@ export async function updateEvent(
 			updateData.recurrenceEndDate = input.recurrenceEndDate
 		}
 
-		const event = await prisma.event.update({
-			where: { id: input.id },
-			data: updateData,
-		})
+		const amountChanged =
+			debtPayment !== null &&
+			typeof updateData.amount === "number" &&
+			Math.abs(updateData.amount) !== Math.abs(existing.amount)
+		const event =
+			debtPayment && amountChanged
+				? await prisma.$transaction(
+						async (tx) => {
+							await applyDebtPaymentAmountChange(
+								tx,
+								user.id,
+								debtPayment.id,
+								Math.abs(updateData.amount as number),
+							)
+							return tx.event.update({
+								where: { id: input.id },
+								data: updateData,
+							})
+						},
+						{ isolationLevel: "Serializable" },
+					)
+				: await prisma.event.update({
+						where: { id: input.id },
+						data: updateData,
+					})
 
 		return { success: true, event }
 	} catch (error) {
+		if (error instanceof DebtChangeError)
+			return { success: false, error: error.message }
 		console.error("Failed to update event:", error)
 		return { success: false, error: "Failed to update event" }
 	}

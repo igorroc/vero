@@ -7,8 +7,9 @@ import { dollarsToCents, startOfDay } from "@/types/finance"
 import {
 	buildDebtInstallmentPlan,
 	canRegisterDebtPayment,
-	distributeRemainingDebt,
+	replanDebtInstallments,
 } from "@/lib/engines/debt"
+import { persistDebtReplan } from "./debt-plan-persistence"
 import { canUse, checkLimit } from "@/features/billing"
 
 export interface CreateDebtInput {
@@ -329,7 +330,9 @@ export async function registerDebtPayment(input: RegisterDebtPaymentInput) {
 						userId: user.id,
 						accountId: account.id,
 						categoryId: installment.debt.categoryId,
-						description: `Pagamento ${installment.number}/${installment.debt.installmentCount} - ${installment.debt.creditor}`,
+						description:
+							input.description?.trim() ||
+							`Pagamento ${installment.number}/${installment.debt.installmentCount} - ${installment.debt.creditor}`,
 						amount: -amount,
 						type: "EXPENSE",
 						costType: "RECURRENT",
@@ -341,35 +344,19 @@ export async function registerDebtPayment(input: RegisterDebtPaymentInput) {
 				await tx.debtPayment.create({
 					data: { installmentId: installment.id, eventId: event.id, amount },
 				})
-				const remainingAmount = outstandingAmount - amount
-				const currentPlannedAmount = Math.max(
-					0,
-					installment.plannedAmount - amount,
-				)
-				const futureInstallments = installment.debt.installments.filter(
-					(item) => item.number > installment.number,
-				)
-				const distribution = distributeRemainingDebt(
-					remainingAmount - currentPlannedAmount,
-					futureInstallments,
-				)
-				await tx.debtInstallment.update({
-					where: { id: installment.id },
-					data: { plannedAmount: currentPlannedAmount },
+				const plan = replanDebtInstallments({
+					totalAmount: installment.debt.totalAmount,
+					installments: installment.debt.installments.map((item) => ({
+						id: item.id,
+						number: item.number,
+						plannedAmount: item.plannedAmount,
+						paymentAmounts: [
+							...item.payments.map((payment) => payment.amount),
+							...(item.id === installment.id ? [amount] : []),
+						],
+					})),
 				})
-				await Promise.all(
-					distribution.map((item) =>
-						tx.debtInstallment.update({
-							where: { id: item.id },
-							data: { plannedAmount: item.plannedAmount },
-						}),
-					),
-				)
-				if (remainingAmount === 0)
-					await tx.debt.update({
-						where: { id: installment.debtId },
-						data: { status: "PAID" },
-					})
+				await persistDebtReplan(tx, installment.debtId, plan)
 				return event
 			},
 			{ isolationLevel: "Serializable" },

@@ -39,6 +39,8 @@ import {
 	type EditEventData,
 	type TransferEditData,
 } from "./event-edit-modal"
+import { previewDebtPaymentChange, type DebtPaymentChangeSummary } from "@/features/debts"
+import { DebtPaymentChangeModal } from "@/components/debts/debt-payment-change-modal"
 import { EventListItem } from "./event-list-item"
 import { EventsListSkeleton } from "./events-list-skeleton"
 import { NewEventLauncher } from "./new-event-launcher"
@@ -104,6 +106,9 @@ export function EventsList() {
 	} = useDisclosure()
 	const [editLoading, setEditLoading] = useState(false)
 	const [editData, setEditData] = useState<EditEventData | null>(null)
+	const [debtChange, setDebtChange] = useState<DebtPaymentChangeSummary | null>(
+		null,
+	)
 	const [transferEditData, setTransferEditData] =
 		useState<TransferEditData | null>(null)
 
@@ -185,16 +190,8 @@ export function EventsList() {
 		})
 		onEditOpen()
 	}
-	const handleUpdate = async () => {
+	const saveEdit = async () => {
 		if (!editData) return
-		if (!editData.description) {
-			toast.error("Descrição é obrigatória")
-			return
-		}
-		if (!editData.categoryId) {
-			toast.error("Categoria é obrigatória")
-			return
-		}
 		setEditLoading(true)
 		const input: UpdateEventInput = {
 			id: editData.id,
@@ -214,10 +211,40 @@ export function EventsList() {
 					: "Evento atualizado",
 			)
 			invalidateEventData()
+			if (debtChange) void queryClient.invalidateQueries({ queryKey: ["debts"] })
+			setDebtChange(null)
 			onEditClose()
 			setEditData(null)
 		} else toast.error(result.error)
 		setEditLoading(false)
+	}
+	const handleUpdate = async () => {
+		if (!editData) return
+		if (!editData.description) {
+			toast.error("Descrição é obrigatória")
+			return
+		}
+		if (!editData.categoryId) {
+			toast.error("Categoria é obrigatória")
+			return
+		}
+		if (!editData.isGenerated && editData.type === "EXPENSE") {
+			setEditLoading(true)
+			const preview = await previewDebtPaymentChange({
+				eventId: editData.id,
+				amount: parseFloat(editData.amount),
+			})
+			setEditLoading(false)
+			if (!preview.success) {
+				toast.error(preview.error)
+				return
+			}
+			if (preview.linked && preview.summary.oldAmount !== preview.summary.newAmount) {
+				setDebtChange(preview.summary)
+				return
+			}
+		}
+		await saveEdit()
 	}
 	const handleTransferUpdate = async () => {
 		if (!transferEditData) return
@@ -462,6 +489,13 @@ export function EventsList() {
 					))}
 				</div>
 			)}
+			<DebtPaymentChangeModal
+				isOpen={debtChange !== null}
+				onClose={() => setDebtChange(null)}
+				summary={debtChange}
+				loading={editLoading}
+				onConfirm={saveEdit}
+			/>
 			<EventEditModal
 				isOpen={isEditOpen}
 				onClose={onEditClose}
