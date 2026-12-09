@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Button, Spinner, useDisclosure } from "@nextui-org/react"
 import { CreditCard, Plus, ReceiptText } from "lucide-react"
 import { toast } from "react-toastify"
@@ -22,6 +23,8 @@ import { DebtCard } from "./debt-card"
 import { DebtFormModal } from "./debt-form-modal"
 import { GenerationModal } from "./generation-modal"
 import { PaymentModal } from "./payment-modal"
+import { DebtEditModal } from "./debt-edit-modal"
+import { DebtDeleteModal } from "./debt-delete-modal"
 import { PaymentCorrectionModal } from "./payment-correction-modal"
 import type {
 	DebtFormState,
@@ -44,6 +47,9 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 	const [selectedInstallment, setSelectedInstallment] =
 		useState<DebtInstallment | null>(null)
 	const [selectedDebt, setSelectedDebt] = useState<DebtView | null>(null)
+	const router = useRouter()
+	const [editingDebt, setEditingDebt] = useState<DebtView | null>(null)
+	const [deletingDebt, setDeletingDebt] = useState<DebtView | null>(null)
 	const [correcting, setCorrecting] = useState<DebtPaymentView | null>(null)
 	const [formLoading, setFormLoading] = useState(false)
 	const [debtForm, setDebtForm] = useState<DebtFormState>({
@@ -262,6 +268,8 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 					showDetailLink={!debtId}
 					onPay={openPayment}
 					onCorrectPayment={setCorrecting}
+					onEdit={setEditingDebt}
+					onDelete={setDeletingDebt}
 					onGenerate={openGeneration}
 				/>
 			))}
@@ -282,6 +290,24 @@ export function DebtsContent({ debtId }: { debtId?: string }) {
 				debt={selectedDebt}
 				onChange={setGenerationForm}
 				onSubmit={handleGeneration}
+			/>
+			<DebtEditModal
+				debt={editingDebt}
+				categories={categories}
+				onClose={() => setEditingDebt(null)}
+				onDone={() => {
+					setEditingDebt(null)
+					void loadData()
+				}}
+			/>
+			<DebtDeleteModal
+				debt={deletingDebt}
+				onClose={() => setDeletingDebt(null)}
+				onDone={() => {
+					setDeletingDebt(null)
+					if (debtId) router.push("/debts")
+					else void loadData()
+				}}
 			/>
 			<PaymentCorrectionModal
 				paymentId={correcting?.id ?? null}

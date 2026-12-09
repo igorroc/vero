@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Button, Chip } from "@nextui-org/react"
-import { PartyPopper, Trophy } from "lucide-react"
+import { Pencil, PartyPopper, Trash2, Trophy } from "lucide-react"
 import { formatCurrency } from "@/types/finance"
 import { DebtInstallmentRow } from "./debt-installment-row"
 import type { DebtInstallment, DebtPaymentView, DebtView } from "./debt-types"
@@ -13,6 +13,8 @@ type DebtCardProps = {
 	onPay: (installment: DebtInstallment) => void
 	onCorrectPayment: (payment: DebtPaymentView) => void
 	onGenerate: (debt: DebtView) => void
+	onEdit: (debt: DebtView) => void
+	onDelete: (debt: DebtView) => void
 }
 
 export function DebtCard({
@@ -21,6 +23,8 @@ export function DebtCard({
 	onPay,
 	onCorrectPayment,
 	onGenerate,
+	onEdit,
+	onDelete,
 }: DebtCardProps) {
 	const paid = debt.totalAmount - debt.outstandingAmount
 	const progress = debt.totalAmount
@@ -85,6 +89,30 @@ export function DebtCard({
 						{debt.category.name} · {debt.installmentCount} parcelas geradas
 					</p>
 				</div>
+				<div className="flex items-start gap-3 sm:text-right">
+				<div className="flex gap-1">
+					{debt.status !== "CANCELED" && (
+						<Button
+							isIconOnly
+							size="sm"
+							variant="light"
+							aria-label="Editar dívida"
+							onPress={() => onEdit(debt)}
+						>
+							<Pencil className="h-4 w-4" />
+						</Button>
+					)}
+					<Button
+						isIconOnly
+						size="sm"
+						variant="light"
+						color="danger"
+						aria-label="Excluir dívida"
+						onPress={() => onDelete(debt)}
+					>
+						<Trash2 className="h-4 w-4" />
+					</Button>
+				</div>
 				<div className="text-left sm:text-right">
 					<p className="text-xs text-slate-500">
 						{isPaid ? "Total quitado" : "Em aberto"}
@@ -98,6 +126,7 @@ export function DebtCard({
 					>
 						{formatCurrency(isPaid ? debt.totalAmount : debt.outstandingAmount)}
 					</p>
+				</div>
 				</div>
 			</div>
 			<div>
