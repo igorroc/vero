@@ -1,19 +1,12 @@
 import type { InvestmentPlan } from "@prisma/client"
+import { getMonthlyEquivalent } from "@/lib/engines/investment-plan"
 
 /**
- * Calculate monthly investment amount from a plan
+ * Calculate monthly investment amount (in cents) from a plan.
+ * Uses exact ratios and rounds only the result (ADR-001).
  */
-export function getMonthlyInvestmentAmount(plan: InvestmentPlan): number {
-	switch (plan.frequency) {
-		case "WEEKLY":
-			return plan.amount * 4.33 // Average weeks per month
-		case "BIWEEKLY":
-			return plan.amount * 2.17
-		case "MONTHLY":
-			return plan.amount
-		case "YEARLY":
-			return plan.amount / 12
-		default:
-			return plan.amount
-	}
+export function getMonthlyInvestmentAmount(
+	plan: Pick<InvestmentPlan, "amount" | "frequency">,
+): number {
+	return getMonthlyEquivalent(plan.amount, plan.frequency)
 }

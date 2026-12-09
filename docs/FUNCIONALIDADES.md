@@ -218,8 +218,8 @@ Automatize e acompanhe seus aportes em investimentos.
 
 O sistema converte diferentes frequências para valor mensal:
 
-- Semanal: valor × 4.33
-- Quinzenal: valor × 2.17
+- Semanal: valor × 52 ÷ 12
+- Quinzenal: valor × 26 ÷ 12
 - Mensal: valor × 1
 - Anual: valor ÷ 12
 

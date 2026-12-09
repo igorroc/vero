@@ -5,6 +5,7 @@ import { getUserBySession } from "@/lib/auth"
 import type { InvestmentPlan, InvestmentFrequency } from "@prisma/client"
 import { dollarsToCents } from "@/types/finance"
 import { canUse } from "@/features/billing"
+import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
 
 // ============================================
 // GET
@@ -91,6 +92,16 @@ export async function createInvestmentPlan(
 			return { success: false, error: "Amount must be positive" }
 		}
 
+		if (
+			!isValidDayOfExecution(input.frequency, input.dayOfExecution ?? 1)
+		) {
+			return {
+				success: false,
+				error:
+					"Dia de execução inválido: use 1-7 para semanal/quinzenal e 1-31 nos demais",
+			}
+		}
+
 		const plan = await prisma.investmentPlan.create({
 			data: {
 				userId: user.id,
@@ -154,6 +165,19 @@ export async function updateInvestmentPlan(
 
 		if (!existing) {
 			return { success: false, error: "Investment plan not found" }
+		}
+
+		const nextFrequency = input.frequency ?? existing.frequency
+		const nextDay = input.dayOfExecution ?? existing.dayOfExecution
+		if (
+			(input.frequency !== undefined || input.dayOfExecution !== undefined) &&
+			!isValidDayOfExecution(nextFrequency, nextDay)
+		) {
+			return {
+				success: false,
+				error:
+					"Dia de execução inválido: use 1-7 para semanal/quinzenal e 1-31 nos demais",
+			}
 		}
 
 		const updateData: Record<string, unknown> = {}
