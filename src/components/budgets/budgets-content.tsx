@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Input, Spinner, useDisclosure } from "@nextui-org/react"
-import { Save } from "lucide-react"
+import { Copy, Save } from "lucide-react"
 import { toast } from "react-toastify"
 import {
 	createBudget,
@@ -147,6 +147,21 @@ export function BudgetsContent() {
 		setSaving(false)
 	}
 
+	// Só preenche os campos: nada é gravado até a pessoa salvar. Categorias sem
+	// valor no mês anterior mantêm o que já está digitado.
+	const copyPreviousMonth = () => {
+		setValues((current) => ({
+			...current,
+			...Object.fromEntries(
+				Array.from(previousAmounts, ([categoryId, amount]) => [
+					categoryId,
+					centsToDollars(amount).toFixed(2),
+				]),
+			),
+		}))
+		toast.info("Valores do mês anterior copiados. Revise e salve o orçamento.")
+	}
+
 	const monthLabel = new Date(year, month - 1).toLocaleDateString("pt-BR", {
 		month: "long",
 		year: "numeric",
@@ -254,6 +269,15 @@ export function BudgetsContent() {
 						<div className="lg:min-h-0 lg:overflow-y-auto">
 							<BudgetSummary summary={planSummary} />
 						</div>
+						<Button
+							variant="bordered"
+							className="shrink-0 self-end lg:w-full"
+							startContent={<Copy className="h-4 w-4" />}
+							isDisabled={previousAmounts.size === 0 || saving}
+							onPress={copyPreviousMonth}
+						>
+							Copiar mês anterior
+						</Button>
 						<Button
 							color="primary"
 							className="shrink-0 self-end lg:w-full"
