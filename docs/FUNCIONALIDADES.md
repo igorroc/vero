@@ -207,6 +207,10 @@ Livre = Saldo em conta - Despesas - Parcelas de dívida - Aportes agendados - Ap
 - A fatura do cartão deve ser lançada como uma despesa planejada no vencimento.
 - Despesas orçadas no mês atual e sem nenhum lançamento geram um alerta no topo da resposta, com o quanto sobraria (ou faltaria) se forem pagas. Elas não são descontadas da composição.
 
+#### Lançar despesas pelo chat
+
+Ao pedir "lance essas contas", o assistente pergunta o dia de cada uma e cria todas como despesas **planejadas** (o saldo real só muda quando você confirmar). Se houver mais de uma conta, ele pergunta de qual sai o dinheiro. Lançamentos repetidos (mesma categoria, valor e mês) são recusados, e pagamentos de dívida continuam na tela de Dívidas. O MCP não pode criar lançamentos.
+
 O "raio-x financeiro", sob pedido, reúne esse valor, o orçamento do mês, as dívidas e as metas de investimento.
 
 > O limite diário do dashboard ainda usa a fórmula da seção 5 e pode mostrar um número diferente.

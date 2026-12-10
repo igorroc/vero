@@ -8,6 +8,7 @@ import {
 } from "@/lib/ai/client"
 import { buildSystemPrompt } from "@/features/ai-chat/prompts"
 import { chatTools } from "@/features/ai-chat/tools"
+import { chatWriteTools } from "@/features/ai-chat/write-tools"
 import {
 	ensureConversationTitle,
 	getHistoryForModel,
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
 		model,
 		system: buildSystemPrompt(),
 		messages: contextMessages,
-		tools: chatTools,
+		tools: { ...chatTools, ...chatWriteTools },
 		providerOptions: getReasoningProviderOptions(),
 		// Default do SDK é 1 passo: a tool seria chamada e o resultado nunca
 		// viraria resposta. Permite consultar e depois responder.

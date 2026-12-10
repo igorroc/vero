@@ -12,6 +12,7 @@ import {
 	buildMissingExpensesForChat,
 	buildSpendingByCategoryForChat,
 	buildTopExpensesForChat,
+	chatToolDefinitions,
 	formatDivergencesForChat,
 	formatMonthEndByAccountForChat,
 	formatMonthEndForChat,
@@ -23,6 +24,14 @@ import type {
 } from "@/lib/engines/budget-report"
 import type { SpendingComparisonGroup } from "@/lib/engines/spending-comparison"
 import type { SpendingGroupSummary } from "@/lib/engines/spending-by-category"
+
+describe("tools expostas ao MCP", () => {
+	it("não incluem as que alteram dados", () => {
+		expect(chatToolDefinitions.map((item) => item.name)).not.toContain(
+			"create_planned_expenses",
+		)
+	})
+})
 
 describe("buildSystemPrompt", () => {
 	it("injeta a data atual (Brasília) como âncora", () => {
