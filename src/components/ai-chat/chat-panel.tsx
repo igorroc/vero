@@ -29,6 +29,7 @@ import {
 	splitMessageSteps,
 	ThoughtBlock,
 } from "./thought-steps"
+import { useKeyboardViewport } from "./use-keyboard-viewport"
 
 const SUGGESTIONS = [
 	{ label: "Quanto posso gastar?", icon: UtensilsCrossed },
@@ -36,7 +37,7 @@ const SUGGESTIONS = [
 	{ label: "Últimos lançamentos", icon: BarChart3 },
 ]
 
-const MAX_INPUT_HEIGHT = 80
+const MAX_INPUT_HEIGHT = 120
 
 function sentTimeKey(id: string): string {
 	return `sent-${id}`
@@ -82,11 +83,15 @@ export function ChatPanel({
 	const sentAtRef = useRef<Record<string, string>>({})
 	const bottomRef = useRef<HTMLDivElement>(null)
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
+	const panelRef = useRef<HTMLDivElement>(null)
+	const keyboard = useKeyboardViewport(panelRef)
 	const busy = status === "streaming" || status === "submitted"
 
+	// Rola só a lista de mensagens: scrollIntoView também arrastaria a página.
 	useEffect(() => {
-		bottomRef.current?.scrollIntoView({ behavior: "smooth" })
-	}, [messages, busy])
+		const list = bottomRef.current?.parentElement
+		list?.scrollTo({ top: list.scrollHeight, behavior: "smooth" })
+	}, [messages, busy, keyboard?.height])
 
 	useEffect(() => {
 		const el = textareaRef.current
@@ -163,6 +168,23 @@ export function ChatPanel({
 
 	return (
 		<Card
+			ref={panelRef}
+			// Com o teclado aberto, o chat ocupa exatamente a área que sobrou.
+			style={
+				keyboard
+					? {
+							position: "fixed",
+							top: keyboard.top,
+							left: 0,
+							width: "100%",
+							maxWidth: "none",
+							height: keyboard.height,
+							maxHeight: "none",
+							borderRadius: 0,
+							zIndex: 100,
+						}
+					: undefined
+			}
 			className={
 				isPage
 					? "flex h-full min-h-0 w-full flex-col overflow-hidden shadow-sm"
@@ -207,7 +229,7 @@ export function ChatPanel({
 
 			{!collapsed && (
 				<>
-					<CardBody className="flex flex-1 flex-col gap-3 overflow-y-auto px-3 sm:px-4">
+					<CardBody className="flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 sm:px-4">
 						{messages.length === 0 && initialMessages.length === 0 && (
 							<>
 								<div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60">
@@ -240,7 +262,7 @@ export function ChatPanel({
 						{initialMessages.map((history, i) =>
 							history.role === "user" ? (
 								<div key={`history-${i}`} className="flex justify-end">
-									<div className="max-w-[85%] rounded-2xl rounded-br-md bg-teal-700 px-3.5 py-2.5 text-sm text-white">
+									<div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-teal-700 px-3.5 py-2.5 text-sm text-white">
 										{history.text}
 									</div>
 								</div>
@@ -268,7 +290,7 @@ export function ChatPanel({
 								return (
 									<div key={message.id} className="flex justify-end">
 										<div className="max-w-[85%]">
-											<div className="rounded-2xl rounded-br-md bg-teal-700 px-3.5 py-2.5 text-sm text-white">
+											<div className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-teal-700 px-3.5 py-2.5 text-sm text-white">
 												{text}
 											</div>
 											<p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-slate-400">
@@ -391,31 +413,38 @@ export function ChatPanel({
 					</CardBody>
 
 					<div className="border-t border-slate-200 px-3 pb-2 pt-2.5 dark:border-slate-700 sm:px-4">
-						<div className="flex items-center gap-2 rounded-full border border-slate-200 py-1.5 pl-4 pr-1.5 transition-colors focus-within:border-teal-600 dark:border-slate-700 dark:focus-within:border-teal-500">
+						<div className="flex items-end gap-2 rounded-3xl border border-slate-200 py-1.5 pl-4 pr-1.5 transition-colors focus-within:border-teal-600 dark:border-slate-700 dark:focus-within:border-teal-500">
 							<textarea
 								ref={textareaRef}
 								rows={1}
 								aria-label="Mensagem"
-								placeholder="Pergunte sobre seus gastos, orçamento ou planos…"
+								placeholder="Pergunte sobre suas finanças…"
 								value={input}
 								onChange={(event) => setInput(event.target.value)}
 								onKeyDown={(event) => {
+									// No teclado do celular não há Shift+Enter: o Enter
+									// quebra a linha e o envio fica no botão.
 									if (
 										event.key === "Enter" &&
 										!event.shiftKey &&
 										!event.ctrlKey &&
-										!event.metaKey
+										!event.metaKey &&
+										!event.nativeEvent.isComposing &&
+										!window.matchMedia("(pointer: coarse)").matches
 									) {
 										event.preventDefault()
 										void send(input)
 									}
 								}}
-								className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0 text-sm leading-5 outline-none placeholder:text-slate-400 focus-visible:outline-none"
+								// 16px no celular: abaixo disso o iOS dá zoom ao focar.
+								className="min-w-0 flex-1 resize-none self-center overflow-y-auto bg-transparent py-0 text-base leading-6 outline-none placeholder:text-slate-400 focus-visible:outline-none sm:text-sm sm:leading-5"
 							/>
 							<button
 								type="button"
 								aria-label={busy ? "Enviando" : "Enviar"}
 								disabled={!input.trim() || busy}
+								// Mantém o foco no campo para o teclado não fechar no toque.
+								onPointerDown={(event) => event.preventDefault()}
 								onClick={() => send(input)}
 								className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white transition-opacity disabled:opacity-40"
 							>
@@ -426,10 +455,13 @@ export function ChatPanel({
 								)}
 							</button>
 						</div>
-						<p className="mt-1.5 flex items-center justify-center gap-1 text-center text-[11px] text-slate-400">
-							<ShieldCheck size={12} />
-							Suas informações estão seguras e são usadas apenas para te ajudar.
-						</p>
+						{!keyboard && (
+							<p className="mt-1.5 flex items-center justify-center gap-1 text-center text-[11px] text-slate-400">
+								<ShieldCheck size={12} />
+								Suas informações estão seguras e são usadas apenas para te
+								ajudar.
+							</p>
+						)}
 					</div>
 				</>
 			)}
