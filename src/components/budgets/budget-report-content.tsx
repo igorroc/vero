@@ -333,7 +333,7 @@ export function CategoryGroup({
 									className={cn(
 										"text-xs text-slate-500",
 										(group.type !== "INCOME" && item.executionPercent > 100) ||
-											(group.type === "INCOME" && item.executionPercent < 100)
+											(group.type === "INCOME" && item.actual < item.budgeted)
 											? "text-red-600 dark:text-red-400"
 											: "text-emerald-600 dark:text-emerald-400",
 									)}
@@ -354,11 +354,23 @@ export function CategoryGroup({
 									label={group.type === "INCOME" ? "Previsto" : "Comprometido"}
 									value={formatCurrency(item.committed)}
 								/>
-								<ReportCell
-									label={group.type === "INCOME" ? "A receber" : "Disponível"}
-									value={formatCurrency(item.available)}
-									tone={item.available < 0 ? "danger" : "default"}
-								/>
+								{group.type === "INCOME" ? (
+									<ReportCell
+										label="A receber"
+										value={
+											item.available < 0
+												? `${formatCurrency(-item.available)} a mais`
+												: formatCurrency(item.available)
+										}
+										tone={item.available < 0 ? "success" : "default"}
+									/>
+								) : (
+									<ReportCell
+										label="Disponível"
+										value={formatCurrency(item.available)}
+										tone={item.available < 0 ? "danger" : "default"}
+									/>
+								)}
 							</div>
 						</div>
 					))}
@@ -448,12 +460,14 @@ function ReportCell({
 }: {
 	label: string
 	value: string
-	tone?: "default" | "danger"
+	tone?: "default" | "success" | "danger"
 }) {
 	return (
 		<span
 			className={cn(
 				"flex flex-col gap-0.5 sm:block",
+				tone === "success" &&
+					"font-medium text-emerald-600 dark:text-emerald-400",
 				tone === "danger" && "font-medium text-red-600 dark:text-red-400",
 			)}
 		>
