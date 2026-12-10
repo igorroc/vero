@@ -26,6 +26,7 @@ export function BudgetCategoryRow({
 	onValueChange,
 }: BudgetCategoryRowProps) {
 	const hasActivity = actual > 0 || committed > 0 || value.trim().length > 0
+	const isIncome = category.categoryGroup.type === "INCOME"
 
 	return (
 		<div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b p-4 last:border-0">
@@ -34,17 +35,14 @@ export function BudgetCategoryRow({
 				<p className="text-sm text-slate-500">{category.categoryGroup.name}</p>
 				{hasActivity && (
 					<p className="mt-1 text-xs text-slate-500">
-						Realizado {formatCurrency(actual)} · Comprometido{" "}
-						{formatCurrency(committed)} ·{" "}
-						<span
-							className={
-								available < 0
-									? "font-medium text-red-600 dark:text-red-400"
-									: "font-medium text-emerald-600 dark:text-emerald-400"
-							}
-						>
-							Disponível {formatCurrency(available)}
-						</span>
+						{isIncome ? "Recebido" : "Realizado"} {formatCurrency(actual)} ·{" "}
+						{isIncome ? "Previsto" : "Comprometido"} {formatCurrency(committed)}{" "}
+						·{" "}
+						{isIncome ? (
+							<IncomeBalance remaining={available} />
+						) : (
+							<ExpenseBalance available={available} />
+						)}
 					</p>
 				)}
 			</div>
@@ -86,5 +84,35 @@ export function BudgetCategoryRow({
 				</Tooltip>
 			</div>
 		</div>
+	)
+}
+
+const positiveClass = "font-medium text-emerald-600 dark:text-emerald-400"
+const negativeClass = "font-medium text-red-600 dark:text-red-400"
+
+function ExpenseBalance({ available }: { available: number }) {
+	return (
+		<span className={available < 0 ? negativeClass : positiveClass}>
+			Disponível {formatCurrency(available)}
+		</span>
+	)
+}
+
+/** Em receitas, passar do planejado é bom; o que ainda falta é só pendência. */
+function IncomeBalance({ remaining }: { remaining: number }) {
+	if (remaining < 0) {
+		return (
+			<span className={positiveClass}>
+				{formatCurrency(-remaining)} acima do planejado
+			</span>
+		)
+	}
+	if (remaining === 0) {
+		return <span className={positiveClass}>Dentro do planejado</span>
+	}
+	return (
+		<span className="font-medium text-slate-600 dark:text-slate-300">
+			Faltam {formatCurrency(remaining)}
+		</span>
 	)
 }
