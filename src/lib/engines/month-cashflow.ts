@@ -32,6 +32,8 @@ export interface MonthCashflowEntry {
 	/** Efeito no saldo em conta: positivo entra, negativo sai. */
 	amount: Cents
 	planned: boolean
+	/** Muda o saldo em conta, mas não é entrada nem saída de dinheiro. */
+	transfer: boolean
 }
 
 export interface MonthCashflowDay {
@@ -58,6 +60,33 @@ export interface MonthCashflow {
 	usable: Cents | null
 	lowestDateKey: string | null
 	safetyBuffer: Cents
+}
+
+/**
+ * Limites e marcas do eixo de valores: acompanha o menor e o maior valor com
+ * uma folga pequena, sem estender até a próxima marca redonda.
+ */
+export function buildValueScale(values: Cents[]): {
+	domain: [Cents, Cents]
+	ticks: Cents[]
+} {
+	const min = Math.min(0, ...values)
+	const max = Math.max(0, ...values)
+	const range = max - min || 10000
+	const padding = Math.round(range * 0.05)
+	const domain: [Cents, Cents] = [min < 0 ? min - padding : 0, max + padding]
+
+	const rough = range / 4
+	const magnitude = 10 ** Math.floor(Math.log10(rough))
+	const step =
+		[1, 2, 2.5, 5, 10].find((factor) => factor * magnitude >= rough)! *
+		magnitude
+
+	const ticks: Cents[] = []
+	for (let i = Math.ceil(domain[0] / step); i * step <= domain[1]; i++) {
+		ticks.push(i * step || 0) // evita -0
+	}
+	return { domain, ticks }
 }
 
 export function buildMonthCashflow(input: MonthCashflowInput): MonthCashflow {
@@ -94,6 +123,7 @@ export function buildMonthCashflow(input: MonthCashflowInput): MonthCashflow {
 			description: event.description,
 			amount: effect,
 			planned,
+			transfer: event.type === "TRANSFER",
 			dateKey,
 		}
 		if (!planned) {
@@ -110,6 +140,7 @@ export function buildMonthCashflow(input: MonthCashflowInput): MonthCashflow {
 			description: installment.description,
 			amount: -installment.amount,
 			planned: true,
+			transfer: false,
 			dateKey: formatDateISO(startOfDay(installment.dueDate)),
 		})
 	}
@@ -146,20 +177,22 @@ export function buildMonthCashflow(input: MonthCashflowInput): MonthCashflow {
 					? input.currentBalance +
 						total(scheduled.filter((entry) => entry.dateKey <= dateKey))
 					: null,
-			entries: entries.map(({ description, amount, planned }) => ({
+			entries: entries.map(({ description, amount, planned, transfer }) => ({
 				description,
 				amount,
 				planned,
+				transfer,
 			})),
 		})
 	}
 
-	const inMonth = (entry: { dateKey: string }) =>
-		entry.dateKey >= startKey && entry.dateKey <= endKey
+	// Transferências ficam fora dos totais de entradas e saídas.
+	const inMonth = (entry: { dateKey: string; transfer: boolean }) =>
+		!entry.transfer && entry.dateKey >= startKey && entry.dateKey <= endKey
 	const incomes = (entries: MonthCashflowEntry[]) =>
 		total(entries.filter((entry) => entry.amount > 0))
 	const outflows = (entries: MonthCashflowEntry[]) =>
-		-total(entries.filter((entry) => entry.amount < 0))
+		0 - total(entries.filter((entry) => entry.amount < 0))
 
 	let lowest: MonthCashflowDay | null = null
 	for (const day of days) {

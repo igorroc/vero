@@ -13,7 +13,10 @@ import {
 	YAxis,
 } from "recharts"
 import { getMonthCashflow } from "@/features/dashboard/get-month-cashflow"
-import type { MonthCashflowDay } from "@/lib/engines/month-cashflow"
+import {
+	buildValueScale,
+	type MonthCashflowDay,
+} from "@/lib/engines/month-cashflow"
 import { formatCurrency } from "@/types/finance"
 import styles from "./dashboard-overview.module.css"
 
@@ -31,7 +34,7 @@ function formatSigned(cents: number) {
 	return `${cents > 0 ? "+" : "−"}${formatCurrency(Math.abs(cents))}`
 }
 
-/** Ponto só nos dias com movimento: verde se o saldo subiu, vermelho se caiu. */
+/** Ponto só nos dias com entrada ou saída: verde se sobrou, vermelho se faltou. */
 function MovementDot({
 	cx,
 	cy,
@@ -43,9 +46,10 @@ function MovementDot({
 	payload?: MonthCashflowDay
 	visible: (day: MonthCashflowDay) => boolean
 }) {
-	if (cx == null || cy == null || !payload?.entries.length || !visible(payload))
+	const movements = payload?.entries.filter((entry) => !entry.transfer) ?? []
+	if (cx == null || cy == null || !movements.length || !visible(payload!))
 		return null
-	const net = payload.entries.reduce((total, entry) => total + entry.amount, 0)
+	const net = movements.reduce((total, entry) => total + entry.amount, 0)
 	return (
 		<circle
 			cx={cx}
@@ -76,7 +80,18 @@ export function DashboardMonthCashflow({
 	const data = query.data
 	const forecastDays = data?.days.filter((day) => day.forecast !== null) ?? []
 	const hasActual = data?.days.some((day) => day.actual !== null) ?? false
-	const movementDays = data?.days.filter((day) => day.entries.length > 0) ?? []
+	const movementDays =
+		data?.days
+			.map((day) => ({
+				...day,
+				entries: day.entries.filter((entry) => !entry.transfer),
+			}))
+			.filter((day) => day.entries.length > 0) ?? []
+	const scale = buildValueScale([
+		...(data?.days.flatMap((day) => [day.actual ?? 0, day.forecast ?? 0]) ??
+			[]),
+		data?.safetyBuffer ?? 0,
+	])
 
 	return (
 		<section className={styles.section} aria-labelledby="month-cashflow-title">
@@ -204,6 +219,9 @@ export function DashboardMonthCashflow({
 								/>
 								<YAxis
 									width={78}
+									domain={scale.domain}
+									ticks={scale.ticks}
+									allowDataOverflow
 									tickFormatter={(value: number) =>
 										formatCurrency(value).replace(",00", "")
 									}
@@ -235,6 +253,7 @@ export function DashboardMonthCashflow({
 												{day.entries.slice(0, 6).map((entry, index) => (
 													<p key={index}>
 														{entry.description}: {formatSigned(entry.amount)}
+														{entry.transfer ? " (transferência)" : ""}
 														{entry.planned ? " (previsto)" : ""}
 													</p>
 												))}
@@ -284,7 +303,8 @@ export function DashboardMonthCashflow({
 
 					<p className={styles.goalNote}>
 						Considera só as contas fora de investimento e o que já está lançado,
-						incluindo parcelas de dívida.
+						incluindo parcelas de dívida. Transferências, como aportes e
+						resgates, mudam o saldo mas não contam como entrada ou saída.
 						{data.usable !== null &&
 							data.lowestDateKey &&
 							` O valor livre é o menor saldo previsto (${formatDay(data.lowestDateKey)}) menos a reserva de segurança.`}

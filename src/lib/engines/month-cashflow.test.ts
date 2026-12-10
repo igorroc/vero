@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { buildMonthCashflow, type MonthCashflowInput } from "./month-cashflow"
+import {
+	buildMonthCashflow,
+	buildValueScale,
+	type MonthCashflowInput,
+} from "./month-cashflow"
 
 const day = (value: string) => new Date(`${value}T00:00:00Z`)
 
@@ -100,6 +104,36 @@ describe("buildMonthCashflow", () => {
 		expect(result.endBalance).toBe(400000)
 	})
 
+	it("não conta transferência como entrada nem saída", () => {
+		const transfer = {
+			type: "TRANSFER" as const,
+			status: "CONFIRMED" as const,
+		}
+		const result = build({
+			events: [
+				event("2026-12-02", -300000, {
+					...transfer,
+					destinationAccountId: "broker",
+				}),
+				event("2026-12-03", -200000, {
+					...transfer,
+					accountId: "broker",
+					destinationAccountId: "bank",
+				}),
+				event("2026-12-12", -100000, {
+					type: "TRANSFER",
+					destinationAccountId: "broker",
+				}),
+			],
+		})
+		expect(result.received).toBe(0)
+		expect(result.spent).toBe(0)
+		expect(result.toSpend).toBe(0)
+		// O saldo em conta continua mudando.
+		expect(at(result, "2026-12-02").actual).toBe(300000)
+		expect(result.endBalance).toBe(400000)
+	})
+
 	it("em mês futuro, parte do saldo já descontado o que vence antes", () => {
 		const result = build({
 			year: 2027,
@@ -120,5 +154,19 @@ describe("buildMonthCashflow", () => {
 		expect(result.days[29]?.actual).toBe(300000)
 		expect(result.usable).toBeNull()
 		expect(result.endBalance).toBeNull()
+	})
+})
+
+describe("buildValueScale", () => {
+	it("desce só um pouco abaixo do menor saldo", () => {
+		const { domain, ticks } = buildValueScale([1610000, -80761, 100000])
+		expect(domain[0]).toBeLessThan(-80761)
+		expect(domain[0]).toBeGreaterThan(-200000)
+		expect(ticks).toEqual([0, 500000, 1000000, 1500000])
+	})
+
+	it("começa no zero quando não há saldo negativo", () => {
+		expect(buildValueScale([800000, 100000]).domain[0]).toBe(0)
+		expect(buildValueScale([]).ticks[0]).toBe(0)
 	})
 })
