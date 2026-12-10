@@ -192,6 +192,26 @@ Limite Diário = (Saldo Atual - Despesas Futuras - Investimentos - Reserva) / Di
 
 ---
 
+### Quanto posso gastar (assistente de IA)
+
+No chat, perguntas como "quanto posso gastar?" ou "posso comprar algo de R$ 300?" respondem com o valor livre até a próxima receita e a composição:
+
+```
+Livre = Saldo em conta - Despesas - Parcelas de dívida - Aportes agendados - Aportes dos planos ainda não lançados - Reserva
+```
+
+- A janela vai de hoje até a véspera da próxima receita, mesmo que seja no mês seguinte. Sem receita futura lançada, vai até o fim do mês.
+- Despesas planejadas de hoje e atrasadas (até 31 dias) continuam reservadas.
+- O aporte mensal de cada plano ativo é reservado, descontando o que já foi aportado ou agendado no mês.
+- Saldo investido e resgates planejados nunca entram na conta.
+- A fatura do cartão deve ser lançada como uma despesa planejada no vencimento.
+
+O "raio-x financeiro", sob pedido, reúne esse valor, o orçamento do mês, as dívidas e as metas de investimento.
+
+> O limite diário do dashboard ainda usa a fórmula da seção 5 e pode mostrar um número diferente.
+
+---
+
 ### 6. Planos de Investimento
 
 Automatize e acompanhe seus aportes em investimentos.

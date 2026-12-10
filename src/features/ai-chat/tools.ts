@@ -6,11 +6,14 @@ import { getCategories } from "@/features/categories"
 import { getDashboardData } from "@/features/dashboard"
 import { getDebts } from "@/features/debts"
 import { getEvents, getMissingExpenses, getTopExpenses } from "@/features/events"
+import { getInvestmentPlans } from "@/features/investments/investment-plans"
 import { getSpendingByCategory } from "@/features/reports"
+import { getSafeToSpend } from "@/features/safe-to-spend"
 import {
 	buildBudgetInsight,
 	type BudgetReport,
 } from "@/lib/engines/budget-report"
+import { buildPlanProgress } from "@/lib/engines/investment-plan"
 import type { MissingExpenseItem } from "@/lib/engines/missing-expenses"
 import {
 	buildSpendingComparison,
@@ -20,6 +23,11 @@ import {
 } from "@/lib/engines/spending-comparison"
 import type { SpendingGroupSummary } from "@/lib/engines/spending-by-category"
 import { endOfMonth } from "@/types/finance"
+
+import {
+	formatPurchaseForChat,
+	formatSafeToSpendForChat,
+} from "./safe-to-spend-text"
 
 const KIND_LABELS: Record<string, string> = {
 	matched: "Conciliado",
@@ -80,7 +88,7 @@ export type MonthEndForChatInput = {
 /**
  * Texto determinístico do saldo de fim do mês (puro, testável). Espelha a
  * regra do card "Saldo projetado no fim do mês" da dashboard: conta separada
- * de investimento, com recomendação de resgate quando a conta fica negativa.
+ * de investimento. Com a conta negativa, o resgate é só o último recurso.
  * A IA apresenta esse texto; o cálculo continua sendo do motor de cashflow.
  */
 export function formatMonthEndForChat(input: MonthEndForChatInput): string {
@@ -94,7 +102,7 @@ export function formatMonthEndForChat(input: MonthEndForChatInput): string {
 	const rescueNeeded = Math.max(0, -input.availableCents)
 	if (rescueNeeded > 0) {
 		const remaining = input.investmentsCents - rescueNeeded
-		return `${header} Para cobrir os lançamentos do mês, recomende resgatar ${formatBRL(rescueNeeded)}. Restarão ${formatBRL(remaining)} em investimentos.`
+		return `${header} Faltam ${formatBRL(rescueNeeded)} em conta para cobrir os lançamentos do mês. Primeiro sugira cortar ou adiar gastos; resgatar ${formatBRL(rescueNeeded)} é o último recurso (restariam ${formatBRL(remaining)} em investimentos).`
 	}
 	return `${header} Não é preciso resgatar: a conta fecha o mês positiva e permanecem ${formatBRL(input.investmentsCents)} em investimentos.`
 }
@@ -540,10 +548,148 @@ export function buildCompareMonthsForChat(
 	}
 }
 
+async function loadDebtsOverview() {
+	const result = await getDebts()
+	if (!result.success) return { error: result.error }
+	const todayIso = new Date().toISOString().slice(0, 10)
+	const overview = result.debts.map((debt) => {
+		const installments = debt.installments.map((installment) => ({
+			number: installment.number,
+			amountCents: installment.plannedAmount,
+			dueDate: installment.dueDate.toISOString().slice(0, 10),
+			paid: installment.payments.length > 0,
+		}))
+		const unpaid = installments.filter((item) => !item.paid)
+		const next = unpaid.find((item) => item.dueDate >= todayIso) ?? null
+		return {
+			creditor: debt.creditor,
+			description: debt.description,
+			categoryName: debt.category.name,
+			totalCents: debt.totalAmount,
+			outstandingCents: debt.outstandingAmount,
+			installmentCount: installments.length,
+			paidInstallments: installments.filter((item) => item.paid).length,
+			nextInstallment: next
+				? {
+						number: next.number,
+						amountCents: next.amountCents,
+						dueDate: next.dueDate,
+					}
+				: null,
+			overdueInstallments: unpaid
+				.filter((item) => item.dueDate < todayIso)
+				.map((item) => ({
+					number: item.number,
+					amountCents: item.amountCents,
+					dueDate: item.dueDate,
+				})),
+		}
+	})
+	return buildDebtsOverviewForChat(overview)
+}
+
+async function loadSafeToSpend(purchaseAmountCents?: number) {
+	const result = await getSafeToSpend()
+	if (!result.success) return { error: result.error }
+	return {
+		answer: formatSafeToSpendForChat(result.data),
+		...(purchaseAmountCents
+			? { purchase: formatPurchaseForChat(result.data, purchaseAmountCents) }
+			: {}),
+	}
+}
+
+async function loadInvestmentGoals() {
+	const result = await getInvestmentPlans()
+	if (!result.success) return { error: result.error }
+	return result.plans
+		.filter((plan) => plan.isActive)
+		.map((plan) => {
+			const progress = buildPlanProgress({
+				startingBalance: plan.startingBalance,
+				plannedAmount: plan.amount,
+				frequency: plan.frequency,
+				targetAmount: plan.targetAmount,
+				targetDate: plan.targetDate,
+				today: new Date(),
+				movements: plan.movements.map((movement) => ({
+					kind: movement.kind,
+					amount: movement.amount,
+					status: movement.event.status,
+					date: movement.event.date,
+				})),
+			})
+			return {
+				name: plan.name,
+				balance: formatBRL(progress.balance),
+				target:
+					progress.targetAmount === null
+						? null
+						: formatBRL(progress.targetAmount),
+				progressPercent: Math.round(progress.progressPercent),
+				status: progress.status,
+				contributedThisMonth: formatBRL(progress.monthContributions),
+				plannedPerMonth: formatBRL(progress.plannedMonthly),
+				requiredPerMonth:
+					progress.requiredMonthly === null
+						? null
+						: formatBRL(progress.requiredMonthly),
+			}
+		})
+}
+
+async function loadBudgetOverruns() {
+	const { year, month } = resolvePeriod()
+	const result = await getBudgetReport(year, month)
+	if (!result.success) return { error: result.error }
+	if (!result.report) return { hasBudget: false }
+	const report = buildBudgetReportForChat(result.report)
+	return {
+		hasBudget: true,
+		income: report.income,
+		outgoing: report.outgoing,
+		insight: report.insight.message,
+		overBudget: report.groups
+			.filter((group) => group.type !== "INCOME")
+			.flatMap((group) => group.categories)
+			.filter((category) => category.overBudget),
+	}
+}
+
 export const chatTools = {
+	get_safe_to_spend: tool({
+		description:
+			"Quanto a pessoa PODE GASTAR até a próxima receita sem mexer no saldo investido, já garantindo contas, parcelas, aportes e reserva de segurança. Use SEMPRE para 'quanto posso gastar', 'posso gastar hoje', 'quanto sobra até o salário' e 'posso comprar X' (neste caso passe purchaseAmountCents). O campo answer é a resposta pronta em markdown, com número e composição: apresente-o como veio, sem recalcular.",
+		inputSchema: z.object({
+			purchaseAmountCents: z
+				.number()
+				.int()
+				.positive()
+				.optional()
+				.describe("Valor da compra em centavos (R$ 150,00 = 15000)."),
+		}),
+		execute: async ({ purchaseAmountCents }) =>
+			loadSafeToSpend(purchaseAmountCents),
+	}),
+
+	get_financial_xray: tool({
+		description:
+			"Raio-x financeiro completo em uma única chamada: quanto pode gastar (com composição), orçamento do mês e categorias estouradas, dívidas e metas de investimento. Use SOMENTE quando a pessoa pedir raio-x, panorama, diagnóstico ou resumo geral das finanças. Valores já formatados em R$.",
+		inputSchema: z.object({}),
+		execute: async () => {
+			const [safeToSpend, budget, debts, investmentGoals] = await Promise.all([
+				loadSafeToSpend(),
+				loadBudgetOverruns(),
+				loadDebtsOverview(),
+				loadInvestmentGoals(),
+			])
+			return { safeToSpend, budget, debts, investmentGoals }
+		},
+	}),
+
 	get_financial_summary: tool({
 		description:
-			"Resumo financeiro atual: saldo em conta e por conta, limite diário de gastos, próximos eventos (7 dias), saldo projetado no FIM DO MÊS CORRENTE (último dia corrido, com recomendação de resgate de investimentos) e projeção de 30 dias corridos. Para perguntas sobre 'fim do mês', 'desse mês' ou 'neste mês', use SEMPRE monthEndBalance (data exata no campo date). projection30d soma todas as contas em 30 dias corridos — nunca use para fim do mês. Para o saldo de fim do mês SEPARADO POR CONTA, use monthEndByAccount (uma linha por conta com o saldo projetado e, à parte, as parcelas de dívida, que não têm conta definida); nunca use o saldo ATUAL de accounts para responder sobre fim do mês.",
+			"Resumo financeiro atual: saldo em conta e por conta, próximos eventos (7 dias), saldo projetado no FIM DO MÊS CORRENTE (último dia corrido, com recomendação de resgate de investimentos) e projeção de 30 dias corridos. Para 'quanto posso gastar' use get_safe_to_spend, não esta. Para perguntas sobre 'fim do mês', 'desse mês' ou 'neste mês', use SEMPRE monthEndBalance (data exata no campo date). projection30d soma todas as contas em 30 dias corridos — nunca use para fim do mês. Para o saldo de fim do mês SEPARADO POR CONTA, use monthEndByAccount (uma linha por conta com o saldo projetado e, à parte, as parcelas de dívida, que não têm conta definida); nunca use o saldo ATUAL de accounts para responder sobre fim do mês.",
 		inputSchema: z.object({}),
 		execute: async () => {
 			const result = await getDashboardData()
@@ -564,12 +710,6 @@ export const chatTools = {
 					type: account.type,
 					balanceCents: account.currentBalance,
 				})),
-				dailyLimitCents: data.spendingLimit?.breakdown.dailyLimit ?? null,
-				weeklyLimitCents: data.spendingLimit?.breakdown.weeklyLimit ?? null,
-				horizonDate:
-					data.spendingLimit?.breakdown.horizonDate
-						.toISOString()
-						.split("T")[0] ?? null,
 				safetyBufferCents: data.safetyBuffer,
 				monthEndBalance: {
 					...monthEnd,
@@ -774,43 +914,7 @@ export const chatTools = {
 			"Panorama das dívidas ativas: credor, total, saldo devedor, parcelas pagas/total, próxima parcela e parcelas vencidas. Valores formatados em R$. Use para 'como estão minhas dívidas', 'quanto falta pagar', 'próximas parcelas'.",
 		inputSchema: z.object({}),
 		execute: async () => {
-			const result = await getDebts()
-			if (!result.success) return { error: result.error }
-			const todayIso = new Date().toISOString().slice(0, 10)
-			const overview = result.debts.map((debt) => {
-				const installments = debt.installments.map((installment) => ({
-					number: installment.number,
-					amountCents: installment.plannedAmount,
-					dueDate: installment.dueDate.toISOString().slice(0, 10),
-					paid: installment.payments.length > 0,
-				}))
-				const unpaid = installments.filter((item) => !item.paid)
-				const next = unpaid.find((item) => item.dueDate >= todayIso) ?? null
-				return {
-					creditor: debt.creditor,
-					description: debt.description,
-					categoryName: debt.category.name,
-					totalCents: debt.totalAmount,
-					outstandingCents: debt.outstandingAmount,
-					installmentCount: installments.length,
-					paidInstallments: installments.filter((item) => item.paid).length,
-					nextInstallment: next
-						? {
-								number: next.number,
-								amountCents: next.amountCents,
-								dueDate: next.dueDate,
-							}
-						: null,
-					overdueInstallments: unpaid
-						.filter((item) => item.dueDate < todayIso)
-						.map((item) => ({
-							number: item.number,
-							amountCents: item.amountCents,
-							dueDate: item.dueDate,
-						})),
-				}
-			})
-			return buildDebtsOverviewForChat(overview)
+			return loadDebtsOverview()
 		},
 	}),
 

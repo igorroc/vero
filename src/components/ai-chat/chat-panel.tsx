@@ -31,8 +31,8 @@ import {
 } from "./thought-steps"
 
 const SUGGESTIONS = [
-	{ label: "Posso gastar hoje?", icon: UtensilsCrossed },
-	{ label: "Como está meu caixa?", icon: PiggyBank },
+	{ label: "Quanto posso gastar?", icon: UtensilsCrossed },
+	{ label: "Faça um raio-x financeiro", icon: PiggyBank },
 	{ label: "Últimos lançamentos", icon: BarChart3 },
 ]
 
