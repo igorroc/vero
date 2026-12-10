@@ -214,16 +214,6 @@ export function BudgetsContent() {
 				</div>
 			) : (
 				<>
-					<div className="modern-card p-4">
-						<h2 className="font-semibold capitalize">
-							Orçamento de {monthLabel}
-						</h2>
-						<p className="text-sm text-slate-500">
-							Preencha os valores planejados. Categorias vazias ou com zero não
-							entram no orçamento.
-						</p>
-					</div>
-
 					{budgetTypes.map((type) => {
 						const categoriesByType = categories.filter(
 							(category) => category.categoryGroup.type === type,
