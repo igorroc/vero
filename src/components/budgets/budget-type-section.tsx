@@ -76,6 +76,7 @@ export function BudgetTypeSection({
 						key={category.id}
 						category={category}
 						value={values[category.id] ?? ""}
+						planned={planned}
 						actual={actual}
 						committed={committed}
 						available={planned - actual - committed}
