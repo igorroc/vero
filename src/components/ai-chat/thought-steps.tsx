@@ -58,6 +58,10 @@ const TOOL_META: Record<string, { title: string; icon: ThoughtStepIcon }> = {
 		icon: "summary",
 	},
 	get_financial_xray: { title: "Fazendo o raio-x financeiro", icon: "insights" },
+	check_existing_expenses: {
+		title: "Procurando lançamentos parecidos",
+		icon: "events",
+	},
 	create_planned_expenses: { title: "Criando lançamentos", icon: "events" },
 	get_financial_summary: {
 		title: "Consultando resumo financeiro",

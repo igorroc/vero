@@ -10,6 +10,16 @@ export interface PlannedExpenseRequest {
 	/** YYYY-MM-DD */
 	date: string
 	description?: string
+	/** A pessoa já viu o lançamento parecido e quer criar mesmo assim. */
+	allowSimilar?: boolean
+}
+
+export interface ExistingExpense {
+	categoryId: string | null
+	description: string
+	amount: Cents
+	date: Date
+	status: "PLANNED" | "CONFIRMED" | "SKIPPED"
 }
 
 export interface PlannedExpenseContext {
@@ -20,8 +30,8 @@ export interface PlannedExpenseContext {
 		groupId: string
 		groupType: "INCOME" | "ESSENTIAL" | "LIFESTYLE" | "INVESTMENT"
 	}>
-	/** Lançamentos já existentes, para não duplicar. */
-	existing: Array<{ categoryId: string | null; amount: Cents; date: Date }>
+	/** Despesas já existentes, para não duplicar. */
+	existing: ExistingExpense[]
 }
 
 export interface PlannedExpense {
@@ -34,6 +44,13 @@ export interface PlannedExpense {
 export interface PlannedExpensePlan {
 	toCreate: PlannedExpense[]
 	rejected: Array<{ categoryName: string; reason: string }>
+	/** Não criadas porque há algo parecido: a pessoa precisa decidir. */
+	needsConfirmation: Array<{
+		categoryName: string
+		amountCents: Cents
+		date: Date
+		similar: ExistingExpense[]
+	}>
 }
 
 function normalize(value: string): string {
@@ -42,6 +59,65 @@ function normalize(value: string): string {
 		.replace(/\p{Diacritic}/gu, "")
 		.trim()
 		.toLowerCase()
+}
+
+const DAY_MS = 86_400_000
+
+function significantWords(value: string): string[] {
+	return normalize(value)
+		.split(/[^a-z0-9]+/)
+		.filter((word) => word.length >= 4)
+}
+
+/**
+ * Despesas que podem ser a mesma que se quer lançar:
+ * - mesma categoria no mesmo mês (qualquer valor) ou a até 7 dias;
+ * - valor até 5% diferente, a até 7 dias, com uma palavra em comum no nome;
+ * - valor idêntico a até 3 dias, mesmo com outro nome e categoria.
+ * Sem data definida, "perto" significa no mês atual.
+ */
+export function findSimilarExpenses(
+	candidate: {
+		categoryId: string | null
+		name: string
+		amountCents: Cents
+		date: Date | null
+	},
+	existing: ExistingExpense[],
+	today: Date,
+): ExistingExpense[] {
+	const month = (date: Date) => date.toISOString().slice(0, 7)
+	const words = new Set(significantWords(candidate.name))
+
+	return existing.filter((expense) => {
+		if (expense.status === "SKIPPED") return false
+		const sameMonth = month(expense.date) === month(candidate.date ?? today)
+		// Compara dias de calendário, ignorando o horário gravado.
+		const days = candidate.date
+			? Math.abs(
+					Math.floor(expense.date.getTime() / DAY_MS) -
+						Math.floor(candidate.date.getTime() / DAY_MS),
+				)
+			: null
+		const within = (limit: number) =>
+			days === null ? sameMonth : days <= limit
+
+		if (
+			candidate.categoryId !== null &&
+			expense.categoryId === candidate.categoryId
+		) {
+			return sameMonth || within(7)
+		}
+		const difference = Math.abs(
+			Math.abs(expense.amount) - candidate.amountCents,
+		)
+		if (difference === 0 && within(3)) return true
+		return (
+			difference * 20 <= candidate.amountCents &&
+			within(7) &&
+			significantWords(expense.description).some((word) => words.has(word))
+		)
+	})
 }
 
 /** Meio-dia UTC: o dia não muda ao ser exibido no fuso do Brasil. */
@@ -57,8 +133,11 @@ export function planExpenseEntries(
 	requests: PlannedExpenseRequest[],
 	context: PlannedExpenseContext,
 ): PlannedExpensePlan {
-	const plan: PlannedExpensePlan = { toCreate: [], rejected: [] }
-	const known = [...context.existing]
+	const plan: PlannedExpensePlan = {
+		toCreate: [],
+		rejected: [],
+		needsConfirmation: [],
+	}
 
 	for (const request of requests) {
 		const reject = (reason: string) =>
@@ -96,25 +175,44 @@ export function planExpenseEntries(
 			reject("data inválida ou muito distante")
 			continue
 		}
-		const month = date.toISOString().slice(0, 7)
-		const duplicated = known.some(
-			(event) =>
-				event.categoryId === category.id &&
-				Math.abs(event.amount) === request.amountCents &&
-				event.date.toISOString().slice(0, 7) === month,
-		)
-		if (duplicated) {
-			reject("já existe um lançamento com esse valor nessa categoria no mês")
-			continue
+		const description = request.description?.trim() || category.name
+		if (!request.allowSimilar) {
+			const similar = findSimilarExpenses(
+				{
+					categoryId: category.id,
+					name: `${category.name} ${description}`,
+					amountCents: request.amountCents,
+					date,
+				},
+				context.existing,
+				context.today,
+			)
+			if (similar.length > 0) {
+				plan.needsConfirmation.push({
+					categoryName: category.name,
+					amountCents: request.amountCents,
+					date,
+					similar,
+				})
+				continue
+			}
+			const repeated = plan.toCreate.some(
+				(entry) =>
+					entry.categoryId === category.id &&
+					entry.amount === -request.amountCents &&
+					entry.date.getTime() === date.getTime(),
+			)
+			if (repeated) {
+				reject("veio repetida no mesmo pedido")
+				continue
+			}
 		}
-		const entry = {
+		plan.toCreate.push({
 			categoryId: category.id,
-			description: request.description?.trim() || category.name,
+			description,
 			amount: -request.amountCents,
 			date,
-		}
-		plan.toCreate.push(entry)
-		known.push(entry)
+		})
 	}
 
 	return plan

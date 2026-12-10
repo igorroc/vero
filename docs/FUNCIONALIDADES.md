@@ -209,7 +209,7 @@ Livre = Saldo em conta - Despesas - Parcelas de dívida - Aportes agendados - Ap
 
 #### Lançar despesas pelo chat
 
-Ao pedir "lance essas contas", o assistente pergunta o dia de cada uma e cria todas como despesas **planejadas** (o saldo real só muda quando você confirmar). Se houver mais de uma conta, ele pergunta de qual sai o dinheiro. Lançamentos repetidos (mesma categoria, valor e mês) são recusados, e pagamentos de dívida continuam na tela de Dívidas. O MCP não pode criar lançamentos.
+Ao pedir "lance essas contas", o assistente pergunta o dia de cada uma e cria todas como despesas **planejadas** (o saldo real só muda quando você confirmar). Se houver mais de uma conta, ele pergunta de qual sai o dinheiro. Antes de perguntar os dias, e de novo antes de criar, ele procura lançamentos parecidos: mesma categoria no mês, valor até 5% diferente com nome parecido em até 7 dias, ou valor idêntico em até 3 dias. Quando encontra, não cria sem você confirmar que é outra despesa, e pagamentos de dívida continuam na tela de Dívidas. O MCP não pode criar lançamentos.
 
 O "raio-x financeiro", sob pedido, reúne esse valor, o orçamento do mês, as dívidas e as metas de investimento.
 

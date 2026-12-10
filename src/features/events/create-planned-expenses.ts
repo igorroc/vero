@@ -4,7 +4,9 @@ import { withLimit } from "@/features/billing"
 import { getUserBySession } from "@/lib/auth"
 import prisma from "@/lib/db"
 import {
+	findSimilarExpenses,
 	planExpenseEntries,
+	type ExistingExpense,
 	type PlannedExpensePlan,
 	type PlannedExpenseRequest,
 } from "@/lib/engines/planned-expenses"
@@ -15,6 +17,80 @@ const MAX_ENTRIES = 30
 export type CreatePlannedExpensesResult =
 	| ({ success: true; accountName: string } & PlannedExpensePlan)
 	| { success: false; error: string; accounts?: string[] }
+
+/** Despesas recentes e futuras da pessoa, para procurar parecidas. */
+async function loadExistingExpenses(userId: string, today: Date) {
+	return prisma.event.findMany({
+		where: {
+			userId,
+			type: "EXPENSE",
+			status: { not: "SKIPPED" },
+			isRecurrenceTemplate: false,
+			date: { gte: addDays(today, -62) },
+		},
+		select: {
+			categoryId: true,
+			description: true,
+			amount: true,
+			date: true,
+			status: true,
+		},
+		orderBy: { date: "asc" },
+	})
+}
+
+export type FindExistingExpensesResult =
+	| {
+			success: true
+			items: Array<{
+				categoryName: string
+				amountCents: number
+				similar: ExistingExpense[]
+			}>
+	  }
+	| { success: false; error: string }
+
+/** Para cada conta que se pretende lançar, o que já existe de parecido no mês. */
+export async function findExistingExpenses(
+	candidates: Array<{ categoryName: string; amountCents: number }>,
+): Promise<FindExistingExpensesResult> {
+	try {
+		const user = await getUserBySession()
+		if (!user) return { success: false, error: "Não autenticado" }
+		const today = new Date()
+		const [categories, existing] = await Promise.all([
+			prisma.category.findMany({
+				where: { userId: user.id },
+				select: { id: true, name: true },
+			}),
+			loadExistingExpenses(user.id, today),
+		])
+		return {
+			success: true,
+			items: candidates.slice(0, MAX_ENTRIES).map((candidate) => ({
+				...candidate,
+				similar: findSimilarExpenses(
+					{
+						categoryId:
+							categories.find(
+								(category) =>
+									category.name.trim().toLowerCase() ===
+									candidate.categoryName.trim().toLowerCase(),
+							)?.id ?? null,
+						name: candidate.categoryName,
+						amountCents: candidate.amountCents,
+						date: null,
+					},
+					existing,
+					today,
+				),
+			})),
+		}
+	} catch (error) {
+		console.error("Failed to find existing expenses:", error)
+		return { success: false, error: "Não foi possível consultar os lançamentos" }
+	}
+}
 
 /**
  * Cria várias despesas PLANEJADAS de uma vez. Nunca confirma: o saldo real só
@@ -49,14 +125,7 @@ export async function createPlannedExpenses(
 					categoryGroup: { select: { id: true, type: true } },
 				},
 			}),
-			prisma.event.findMany({
-				where: {
-					userId: user.id,
-					status: { not: "SKIPPED" },
-					date: { gte: addDays(today, -62) },
-				},
-				select: { categoryId: true, amount: true, date: true },
-			}),
+			loadExistingExpenses(user.id, today),
 		])
 
 		const wanted = accountName?.trim().toLowerCase()

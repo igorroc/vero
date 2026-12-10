@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	planExpenseEntries,
+	type ExistingExpense,
 	type PlannedExpenseContext,
 	type PlannedExpenseRequest,
 } from "./planned-expenses"
@@ -68,21 +69,83 @@ describe("planExpenseEntries", () => {
 		expect(plan.rejected).toHaveLength(5)
 	})
 
-	it("não duplica o que já existe no mês nem dentro do mesmo pedido", () => {
-		const repeated = planExpenseEntries([phone, phone], context)
-		expect(repeated.toCreate).toHaveLength(1)
+	it("não repete a mesma despesa dentro do pedido", () => {
+		expect(planExpenseEntries([phone, phone], context).toCreate).toHaveLength(1)
+	})
 
-		const existing = planExpenseEntries([phone], {
-			...context,
-			existing: [
-				{
-					categoryId: "phone",
-					amount: -10000,
-					date: new Date("2026-12-02T03:00:00Z"),
-				},
-			],
-		})
-		expect(existing.toCreate).toEqual([])
-		expect(existing.rejected[0]?.reason).toMatch(/já existe/)
+	it("não confunde categorias diferentes com o mesmo valor no pedido", () => {
+		const plan = planExpenseEntries(
+			[phone, { ...phone, categoryName: "Dízimo" }],
+			context,
+		)
+		expect(plan.toCreate).toHaveLength(2)
+	})
+})
+
+describe("lançamentos parecidos", () => {
+	const existing = (overrides: Partial<ExistingExpense> = {}) => ({
+		...context,
+		existing: [
+			{
+				categoryId: "tithe",
+				description: "Dízimo",
+				amount: -100000,
+				date: new Date("2026-12-13T03:00:00Z"),
+				status: "PLANNED" as const,
+				...overrides,
+			},
+		],
+	})
+	const tithe: PlannedExpenseRequest = {
+		categoryName: "Dízimo",
+		amountCents: 140000,
+		date: "2026-12-13",
+	}
+
+	it("pede confirmação na mesma categoria no mês, mesmo com outro valor", () => {
+		const plan = planExpenseEntries([tithe], existing())
+		expect(plan.toCreate).toEqual([])
+		expect(plan.needsConfirmation[0]?.similar[0]?.amount).toBe(-100000)
+	})
+
+	it("pega valor e data próximos com nome parecido em outra categoria", () => {
+		const plan = planExpenseEntries(
+			[{ ...phone, description: "Cartão Bradesco Igor", amountCents: 300000 }],
+			existing({
+				categoryId: null,
+				description: "Cartão bradesco",
+				amount: -304204,
+				date: new Date("2026-12-14T03:00:00Z"),
+			}),
+		)
+		expect(plan.needsConfirmation).toHaveLength(1)
+	})
+
+	it("pega valor idêntico em data próxima, mesmo com outro nome", () => {
+		const plan = planExpenseEntries(
+			[phone],
+			existing({ description: "Conta", amount: -10000 }),
+		)
+		expect(plan.needsConfirmation).toHaveLength(1)
+	})
+
+	it("ignora o que é de outro mês, de outro assunto ou foi pulado", () => {
+		for (const overrides of [
+			{ date: new Date("2026-11-13T03:00:00Z") },
+			{ status: "SKIPPED" as const },
+		]) {
+			expect(
+				planExpenseEntries([tithe], existing(overrides)).toCreate,
+			).toHaveLength(1)
+		}
+		expect(planExpenseEntries([phone], existing()).toCreate).toHaveLength(1)
+	})
+
+	it("cria mesmo assim quando a pessoa confirma", () => {
+		const plan = planExpenseEntries(
+			[{ ...tithe, allowSimilar: true }],
+			existing(),
+		)
+		expect(plan.toCreate).toHaveLength(1)
 	})
 })
