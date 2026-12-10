@@ -15,13 +15,9 @@ import {
 import type { CategoryWithGroup } from "@/features/categories"
 import { queryKeys, unwrap, useCategories } from "@/lib/queries"
 
-import {
-	buildBudgetPlanSummary,
-	calculateBudgetPlanAdjustment,
-} from "@/lib/engines/budget-report"
+import { buildBudgetPlanSummary } from "@/lib/engines/budget-report"
 import { centsToDollars } from "@/types/finance"
 import { BudgetCreateModal } from "./budget-create-modal"
-import { BudgetPlanWarning } from "./budget-plan-warning"
 import { BudgetSummary } from "./budget-summary"
 import {
 	amountInputToCents,
@@ -162,12 +158,6 @@ export function BudgetsContent() {
 		},
 		{} as Record<(typeof budgetTypes)[number], number>,
 	)
-	const planAdjustment = calculateBudgetPlanAdjustment(typeTotals.INCOME, {
-		ESSENTIAL: typeTotals.ESSENTIAL,
-		LIFESTYLE: typeTotals.LIFESTYLE,
-		INVESTMENT: typeTotals.INVESTMENT,
-	})
-
 	const planSummary = buildBudgetPlanSummary(typeTotals.INCOME, {
 		ESSENTIAL: typeTotals.ESSENTIAL,
 		LIFESTYLE: typeTotals.LIFESTYLE,
@@ -235,8 +225,6 @@ export function BudgetsContent() {
 							/>
 						)
 					})}
-
-					{planAdjustment && <BudgetPlanWarning adjustment={planAdjustment} />}
 
 					<BudgetSummary summary={planSummary} />
 
