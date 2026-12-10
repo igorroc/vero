@@ -148,22 +148,20 @@ export function DashboardContent() {
 		null,
 	)
 	const setGoalKind = setGoalChoice
+	// Metas concluídas (dívida quitada ou objetivo atingido) saem da dashboard.
+	const openGoals =
+		data?.goals.filter(
+			(goal) =>
+				!(goal.targetCents > 0 && goal.currentCents >= goal.targetCents),
+		) ?? []
 	const goalKind: "DEBT" | "INVESTMENT" =
 		goalChoice ??
-		(data &&
-		!data.goals.some((goal) => goal.kind === "INVESTMENT") &&
-		data.goals.some((goal) => goal.kind === "DEBT")
+		(!openGoals.some((goal) => goal.kind === "INVESTMENT") &&
+		openGoals.some((goal) => goal.kind === "DEBT")
 			? "DEBT"
 			: "INVESTMENT")
 	const [showAllGoals, setShowAllGoals] = useState(false)
-	const kindGoals = data?.goals.filter((goal) => goal.kind === goalKind) ?? []
-	const isGoalDone = (goal: { currentCents: number; targetCents: number }) =>
-		goal.targetCents > 0 && goal.currentCents >= goal.targetCents
-	// Open goals first; completed ones stay visible after them.
-	const visibleGoals = [
-		...kindGoals.filter((goal) => !isGoalDone(goal)),
-		...kindGoals.filter(isGoalDone),
-	]
+	const visibleGoals = openGoals.filter((goal) => goal.kind === goalKind)
 	const shownGoals = showAllGoals ? visibleGoals : visibleGoals.slice(0, 3)
 	const monthLabel = new Intl.DateTimeFormat("pt-BR", {
 		month: "long",
@@ -314,7 +312,7 @@ export function DashboardContent() {
 									>
 										{label}
 										<span>
-											{data.goals.filter((goal) => goal.kind === kind).length}
+											{openGoals.filter((goal) => goal.kind === kind).length}
 										</span>
 									</button>
 								))}
@@ -378,11 +376,7 @@ export function DashboardContent() {
 														de {formatCurrency(goal.targetCents)}
 													</p>
 													<span className={styles.percentage}>
-														{isGoalDone(goal)
-															? goal.kind === "DEBT"
-																? "Quitada"
-																: "Meta atingida"
-															: `${percentage}%`}
+														{percentage}%
 													</span>
 												</div>
 												<ArrowRight
