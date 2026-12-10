@@ -210,41 +210,49 @@ export function BudgetsContent() {
 					</Button>
 				</div>
 			) : (
-				<div className="space-y-6">
-					{budgetTypes.map((type) => {
-						const categoriesByType = categories.filter(
-							(category) => category.categoryGroup.type === type,
-						)
-						if (!categoriesByType.length) return null
-						return (
-							<BudgetTypeSection
-								key={type}
-								type={type}
-								categories={categoriesByType}
-								values={values}
-								total={typeTotals[type]}
-								incomeTotal={typeTotals.INCOME}
-								usage={usage}
-								previousAmounts={previousAmounts}
-								onValueChange={(categoryId, value) =>
-									setValues((current) => ({ ...current, [categoryId]: value }))
-								}
-							/>
-						)
-					})}
+				<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+					<div className="space-y-6">
+						{budgetTypes.map((type) => {
+							const categoriesByType = categories.filter(
+								(category) => category.categoryGroup.type === type,
+							)
+							if (!categoriesByType.length) return null
+							return (
+								<BudgetTypeSection
+									key={type}
+									type={type}
+									categories={categoriesByType}
+									values={values}
+									total={typeTotals[type]}
+									incomeTotal={typeTotals.INCOME}
+									usage={usage}
+									previousAmounts={previousAmounts}
+									onValueChange={(categoryId, value) =>
+										setValues((current) => ({
+											...current,
+											[categoryId]: value,
+										}))
+									}
+								/>
+							)
+						})}
+					</div>
 
-					<BudgetSummary summary={planSummary} />
-
-					<div className="flex justify-end">
+					{/* top-20 fica abaixo do header fixo; a folga inferior evita o botão do assistente. */}
+					<aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-11rem)]">
+						<div className="lg:min-h-0 lg:overflow-y-auto">
+							<BudgetSummary summary={planSummary} />
+						</div>
 						<Button
 							color="primary"
+							className="shrink-0 self-end lg:w-full"
 							startContent={<Save className="h-4 w-4" />}
 							isLoading={saving}
 							onPress={save}
 						>
 							Salvar orçamento
 						</Button>
-					</div>
+					</aside>
 				</div>
 			)}
 
