@@ -6,9 +6,13 @@ type StatementDay = AccountStatement["days"][number]
 
 interface AccountStatementDayProps {
 	day: StatementDay
+	onEdit: (eventId: string) => void
 }
 
-export function AccountStatementDay({ day }: AccountStatementDayProps) {
+export function AccountStatementDay({
+	day,
+	onEdit,
+}: AccountStatementDayProps) {
 	const displayDate = dateFromInput(day.dateKey)
 
 	return (
@@ -34,7 +38,7 @@ export function AccountStatementDay({ day }: AccountStatementDayProps) {
 				</div>
 			</div>
 			{day.entries.map((entry) => (
-				<AccountStatementEntry key={entry.id} entry={entry} />
+				<AccountStatementEntry key={entry.id} entry={entry} onEdit={onEdit} />
 			))}
 		</section>
 	)

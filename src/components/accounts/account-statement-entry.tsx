@@ -1,10 +1,11 @@
 "use client"
 
-import { Chip } from "@nextui-org/react"
+import { Button, Chip } from "@nextui-org/react"
 import {
 	ArrowLeftRight,
 	CircleDollarSign,
 	CreditCard,
+	Pencil,
 	TrendingUp,
 } from "lucide-react"
 import type { AccountStatement } from "@/features/accounts"
@@ -14,9 +15,13 @@ type StatementEntry = AccountStatement["days"][number]["entries"][number]
 
 interface AccountStatementEntryProps {
 	entry: StatementEntry
+	onEdit: (eventId: string) => void
 }
 
-export function AccountStatementEntry({ entry }: AccountStatementEntryProps) {
+export function AccountStatementEntry({
+	entry,
+	onEdit,
+}: AccountStatementEntryProps) {
 	const isCredit = entry.amount > 0
 	const isTransfer = entry.type === "TRANSFER"
 	const Icon = isTransfer
@@ -60,20 +65,31 @@ export function AccountStatementEntry({ entry }: AccountStatementEntryProps) {
 					</Chip>
 				</div>
 			</div>
-			<div className="shrink-0 text-right">
-				<p
-					className={
-						isCredit
-							? "font-semibold text-emerald-600"
-							: "font-semibold text-rose-600"
-					}
+			<div className="flex shrink-0 items-center gap-2">
+				<div className="text-right">
+					<p
+						className={
+							isCredit
+								? "font-semibold text-emerald-600"
+								: "font-semibold text-rose-600"
+						}
+					>
+						{isCredit ? "+" : ""}
+						{formatCurrency(entry.amount)}
+					</p>
+					<p className="text-xs text-slate-500">
+						Saldo: {formatCurrency(entry.balanceAfter)}
+					</p>
+				</div>
+				<Button
+					isIconOnly
+					size="sm"
+					variant="light"
+					aria-label={`Editar ${entry.description}`}
+					onPress={() => onEdit(entry.id)}
 				>
-					{isCredit ? "+" : ""}
-					{formatCurrency(entry.amount)}
-				</p>
-				<p className="text-xs text-slate-500">
-					Saldo: {formatCurrency(entry.balanceAfter)}
-				</p>
+					<Pencil className="h-4 w-4" />
+				</Button>
 			</div>
 		</div>
 	)

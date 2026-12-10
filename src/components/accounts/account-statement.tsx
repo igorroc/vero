@@ -4,8 +4,16 @@ import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { Button, Spinner } from "@nextui-org/react"
 import { ArrowLeft, Landmark } from "lucide-react"
+import { toast } from "react-toastify"
 import { getAccountStatement } from "@/features/accounts"
-import { queryKeys, unwrap } from "@/lib/queries"
+import { getEventById } from "@/features/events"
+import { useEventEditing } from "@/components/events/use-event-editing"
+import {
+	queryKeys,
+	unwrap,
+	useAccountBalances,
+	useCategories,
+} from "@/lib/queries"
 import { formatCurrency } from "@/types/finance"
 import { AccountStatementDay } from "./account-statement-day"
 
@@ -19,6 +27,17 @@ export function AccountStatementContent({ accountId }: { accountId: string }) {
 	const statement = statementQuery.data ?? null
 	const loading = statementQuery.isPending
 	const error = statementQuery.isError ? statementQuery.error.message : null
+	const accountsQuery = useAccountBalances()
+	const categoriesQuery = useCategories()
+	const { editEvent, editModals } = useEventEditing({
+		accounts: accountsQuery.data ?? [],
+		categories: categoriesQuery.data ?? [],
+	})
+	const handleEdit = async (eventId: string) => {
+		const event = await getEventById(eventId)
+		if (event) editEvent(event)
+		else toast.error("Não foi possível carregar o lançamento")
+	}
 
 	if (loading)
 		return (
@@ -75,9 +94,14 @@ export function AccountStatementContent({ accountId }: { accountId: string }) {
 				</div>
 			) : (
 				statement.days.map((day) => (
-					<AccountStatementDay key={day.dateKey} day={day} />
+					<AccountStatementDay
+						key={day.dateKey}
+						day={day}
+						onEdit={handleEdit}
+					/>
 				))
 			)}
+			{editModals}
 		</div>
 	)
 }
