@@ -397,6 +397,7 @@ Todos os valores são armazenados como **inteiros em centavos** para evitar prob
 #### Orçamentos
 
 - ✅ Definição e acompanhamento de orçamentos por categoria
+- ℹ️ A parcela de dívida do mês faz parte do orçado da categoria: vale o maior entre o valor digitado e a parcela, sem somar os dois
 - ❌ Notificações proativas de estouro de orçamento
 - ❌ Metas de economia
 

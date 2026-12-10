@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+	applyDebtInstallments,
 	buildBudgetInsight,
 	buildBudgetPlanSummary,
 	buildBudgetReport,
@@ -195,5 +196,30 @@ describe("buildBudgetPlanSummary", () => {
 		expect(result.surplus).toBe(-1000)
 		expect(result.surplusPercent).toBe(0)
 		expect(result.byType.ESSENTIAL.percentOfIncome).toBe(0)
+	})
+})
+
+describe("applyDebtInstallments", () => {
+	const item = (categoryId: string, amount: number) => ({
+		categoryId,
+		categoryName: categoryId,
+		groupName: "Dívidas",
+		groupType: "ESSENTIAL" as const,
+		amount,
+	})
+
+	it("não soma a parcela por cima do que já foi orçado", () => {
+		expect(
+			applyDebtInstallments([item("tax", 50000)], [item("tax", 49593)]),
+		).toEqual([item("tax", 50000)])
+	})
+
+	it("usa a parcela quando ela passa do orçado ou não há orçamento", () => {
+		expect(
+			applyDebtInstallments(
+				[item("tax", 10000)],
+				[item("tax", 49593), item("loan", 80000)],
+			),
+		).toEqual([item("tax", 49593), item("loan", 80000)])
 	})
 })

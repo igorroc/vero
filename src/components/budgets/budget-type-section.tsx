@@ -1,6 +1,7 @@
 "use client"
 
 import type { CategoryWithGroup } from "@/features/categories"
+import { budgetedWithInstallments } from "@/lib/engines/budget-report"
 import { formatCurrency } from "@/types/finance"
 import { BudgetCategoryRow } from "./budget-category-row"
 
@@ -49,6 +50,8 @@ interface BudgetTypeSectionProps {
 	total: number
 	incomeTotal: number
 	usage: Map<string, { actual: number; committed: number }>
+	/** Parcelas de dívida do mês por categoria, em centavos. */
+	installments: Record<string, number>
 	previousAmounts: Map<string, number>
 	onValueChange: (categoryId: string, value: string) => void
 }
@@ -60,6 +63,7 @@ export function BudgetTypeSection({
 	total,
 	incomeTotal,
 	usage,
+	installments,
 	previousAmounts,
 	onValueChange,
 }: BudgetTypeSectionProps) {
@@ -71,6 +75,7 @@ export function BudgetTypeSection({
 				const actual = categoryUsage?.actual ?? 0
 				const committed = categoryUsage?.committed ?? 0
 				const planned = amountInputToCents(values[category.id] ?? "")
+				const installment = installments[category.id] ?? 0
 				return (
 					<BudgetCategoryRow
 						key={category.id}
@@ -79,7 +84,12 @@ export function BudgetTypeSection({
 						planned={planned}
 						actual={actual}
 						committed={committed}
-						available={planned - actual - committed}
+						available={
+							budgetedWithInstallments(planned, installment) -
+							actual -
+							committed
+						}
+						installment={installment}
 						previousAmount={previousAmounts.get(category.id)}
 						onValueChange={(value) => onValueChange(category.id, value)}
 					/>

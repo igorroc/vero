@@ -5,8 +5,10 @@ import prisma from "@/lib/db"
 import { getUserBySession } from "@/lib/auth"
 import { dollarsToCents } from "@/types/finance"
 import {
+	applyDebtInstallments,
 	buildBudgetReport,
 	type BudgetReport,
+	type BudgetReportInput,
 } from "@/lib/engines/budget-report"
 
 export type BudgetWithItems = Prisma.BudgetGetPayload<{
@@ -248,7 +250,12 @@ export async function getBudgetReport(
 	year: number,
 	month: number,
 ): Promise<
-	| { success: true; report: BudgetReport | null }
+	| {
+			success: true
+			report: BudgetReport | null
+			/** Parcelas de dívida do mês por categoria, em centavos. */
+			installments?: Record<string, number>
+	  }
 	| { success: false; error: string }
 > {
 	const budgetResult = await getBudget(year, month)
@@ -311,10 +318,14 @@ export async function getBudgetReport(
 				},
 			]),
 		)
+		const installmentItems = new Map<
+			string,
+			BudgetReportInput["items"][number]
+		>()
 		for (const installment of debtInstallments) {
 			const category = installment.debt.category
-			const existing = budgetItems.get(category.id)
-			budgetItems.set(category.id, {
+			const existing = installmentItems.get(category.id)
+			installmentItems.set(category.id, {
 				categoryId: category.id,
 				categoryName: category.name,
 				groupName: category.categoryGroup.name,
@@ -324,8 +335,17 @@ export async function getBudgetReport(
 		}
 		return {
 			success: true,
+			installments: Object.fromEntries(
+				Array.from(installmentItems.values(), (item) => [
+					item.categoryId,
+					item.amount,
+				]),
+			),
 			report: buildBudgetReport({
-				items: Array.from(budgetItems.values()),
+				items: applyDebtInstallments(
+					Array.from(budgetItems.values()),
+					Array.from(installmentItems.values()),
+				),
 				events: events.map((event) => ({
 					categoryId: event.categoryId,
 					amount: event.amount,

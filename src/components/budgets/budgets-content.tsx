@@ -16,7 +16,10 @@ import type { CategoryWithGroup } from "@/features/categories"
 import { PageHeader } from "@/components/ui"
 import { queryKeys, unwrap, useCategories } from "@/lib/queries"
 
-import { buildBudgetPlanSummary } from "@/lib/engines/budget-report"
+import {
+	budgetedWithInstallments,
+	buildBudgetPlanSummary,
+} from "@/lib/engines/budget-report"
 import { centsToDollars } from "@/types/finance"
 import { BudgetCreateModal } from "./budget-create-modal"
 import { BudgetSummary } from "./budget-summary"
@@ -43,10 +46,12 @@ export function BudgetsContent() {
 		refetchOnWindowFocus: false,
 	})
 	const reportQuery = useQuery({
-		queryKey: queryKeys.budgetReport(year, month),
+		queryKey: [...queryKeys.budgetReport(year, month), "with-installments"],
 		queryFn: async () => {
 			const result = await getBudgetReport(year, month)
-			return result.success ? result.report : null
+			return result.success
+				? { report: result.report, installments: result.installments ?? {} }
+				: null
 		},
 		staleTime: 0,
 		refetchOnWindowFocus: false,
@@ -76,7 +81,7 @@ export function BudgetsContent() {
 		budgetQuery.isPending || reportQuery.isPending || categoriesQuery.isPending
 	const usage = useMemo(() => {
 		const next = new Map<string, { actual: number; committed: number }>()
-		for (const group of reportQuery.data?.groups ?? []) {
+		for (const group of reportQuery.data?.report?.groups ?? []) {
 			for (const item of group.items) {
 				next.set(item.categoryId, {
 					actual: item.actual,
@@ -146,13 +151,18 @@ export function BudgetsContent() {
 		month: "long",
 		year: "numeric",
 	})
+	const installments = reportQuery.data?.installments ?? {}
 	const typeTotals = budgetTypes.reduce(
 		(totals, type) => {
 			totals[type] = categories
 				.filter((category) => category.categoryGroup.type === type)
 				.reduce(
 					(total, category) =>
-						total + amountInputToCents(values[category.id] ?? ""),
+						total +
+						budgetedWithInstallments(
+							amountInputToCents(values[category.id] ?? ""),
+							installments[category.id] ?? 0,
+						),
 					0,
 				)
 			return totals
@@ -226,6 +236,7 @@ export function BudgetsContent() {
 									total={typeTotals[type]}
 									incomeTotal={typeTotals.INCOME}
 									usage={usage}
+									installments={installments}
 									previousAmounts={previousAmounts}
 									onValueChange={(categoryId, value) =>
 										setValues((current) => ({

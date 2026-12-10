@@ -13,6 +13,8 @@ interface BudgetCategoryRowProps {
 	actual: number
 	committed: number
 	available: number
+	/** Parcelas de dívida desta categoria no mês, em centavos. */
+	installment: number
 	/** Valor orçado nesta categoria no mês anterior, em centavos. */
 	previousAmount?: number
 	onValueChange: (value: string) => void
@@ -25,10 +27,12 @@ export function BudgetCategoryRow({
 	actual,
 	committed,
 	available,
+	installment,
 	previousAmount,
 	onValueChange,
 }: BudgetCategoryRowProps) {
-	const hasActivity = actual > 0 || committed > 0 || value.trim().length > 0
+	const hasActivity =
+		actual > 0 || committed > 0 || installment > 0 || value.trim().length > 0
 	const isIncome = category.categoryGroup.type === "INCOME"
 
 	return (
@@ -46,6 +50,12 @@ export function BudgetCategoryRow({
 						) : (
 							<ExpenseBalance available={available} />
 						)}
+					</p>
+				)}
+				{installment > 0 && (
+					<p className="mt-1 text-xs text-slate-500">
+						Parcela de dívida no mês: {formatCurrency(installment)}
+						{installment > planned && " (já considerada no total)"}
 					</p>
 				)}
 			</div>

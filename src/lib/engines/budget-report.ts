@@ -139,6 +139,36 @@ export function buildBudgetPlanSummary(
 	}
 }
 
+/**
+ * Quanto uma categoria pesa no orçamento quando tem parcela de dívida no mês.
+ * A parcela faz parte do valor orçado, não é somada por cima: vale o maior dos
+ * dois, para não contar em dobro o que a pessoa já orçou.
+ */
+export function budgetedWithInstallments(
+	budgeted: Cents,
+	installments: Cents,
+): Cents {
+	return Math.max(budgeted, installments)
+}
+
+/** Aplica as parcelas do mês (já somadas por categoria) aos itens orçados. */
+export function applyDebtInstallments(
+	items: BudgetReportInput["items"],
+	installments: BudgetReportInput["items"],
+): BudgetReportInput["items"] {
+	const byCategory = new Map(items.map((item) => [item.categoryId, item]))
+	for (const installment of installments) {
+		byCategory.set(installment.categoryId, {
+			...installment,
+			amount: budgetedWithInstallments(
+				byCategory.get(installment.categoryId)?.amount ?? 0,
+				installment.amount,
+			),
+		})
+	}
+	return Array.from(byCategory.values())
+}
+
 export function buildBudgetReport(input: BudgetReportInput): BudgetReport {
 	const actualByCategory = new Map<string, Cents>()
 	const committedByCategory = new Map<string, Cents>()
