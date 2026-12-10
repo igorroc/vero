@@ -5,11 +5,8 @@ import {
 	ArrowLeft,
 	Check,
 	Loader2,
-	MessageCircle,
-	Pencil,
 	Plus,
 	Search,
-	Trash2,
 	X,
 } from "lucide-react"
 import {
@@ -21,6 +18,7 @@ import {
 	type PersistedChatMessage,
 } from "@/features/ai-chat/conversations"
 import { ChatPanel } from "./chat-panel"
+import { ConversationItem } from "./conversation-item"
 import {
 	groupConversations,
 	timeLabelForDate,
@@ -46,7 +44,6 @@ export function AssistantPageContent({ userName }: { userName: string }) {
 	const [detailLoading, setDetailLoading] = useState(false)
 	const [renamingId, setRenamingId] = useState<string | null>(null)
 	const [renameValue, setRenameValue] = useState("")
-	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 	const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
 	const refreshList = useCallback(async (query: string) => {
@@ -94,16 +91,10 @@ export function AssistantPageContent({ userName }: { userName: string }) {
 
 	function openConversation(id: string) {
 		setRenamingId(null)
-		setConfirmDeleteId(null)
 		setSelected(id)
 	}
 
 	async function handleDelete(id: string) {
-		if (confirmDeleteId !== id) {
-			setConfirmDeleteId(id)
-			return
-		}
-		setConfirmDeleteId(null)
 		const result = await deleteConversation(id)
 		if (result.success) {
 			if (selected === id) setSelected(NEW_CONVERSATION_KEY)
@@ -163,7 +154,7 @@ export function AssistantPageContent({ userName }: { userName: string }) {
 								const isActive = conversation.id === selected
 								const isRenaming = renamingId === conversation.id
 								return (
-									<li key={conversation.id} className="group/item">
+									<li key={conversation.id}>
 										{isRenaming ? (
 											<div className="flex items-center gap-1 rounded-xl bg-teal-50 px-2 py-2 dark:bg-teal-950">
 												<input
@@ -200,78 +191,20 @@ export function AssistantPageContent({ userName }: { userName: string }) {
 												</button>
 											</div>
 										) : (
-											<div
-												className={`flex w-full items-start gap-2.5 rounded-xl px-2 py-2.5 transition-colors ${
-													isActive
-														? "bg-teal-50 dark:bg-teal-950"
-														: "hover:bg-slate-50 dark:hover:bg-slate-800/60"
-												}`}
-											>
-												<button
-													type="button"
-													onClick={() => openConversation(conversation.id)}
-													className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
-												>
-													<MessageCircle
-														size={18}
-														className="mt-0.5 shrink-0 text-slate-500 dark:text-slate-400"
-													/>
-													<span className="min-w-0 flex-1">
-														<span className="block truncate text-sm font-bold text-slate-800 dark:text-slate-100">
-															{conversation.title}
-														</span>
-														<span className="block truncate text-xs text-slate-500">
-															{conversation.preview || "Sem mensagens"}
-														</span>
-													</span>
-													<span className="shrink-0 text-[11px] text-slate-400">
-														{timeLabelForDate(
-															new Date(conversation.updatedAt),
-														)}
-													</span>
-												</button>
-												<span className="flex shrink-0 items-center">
-													<button
-														type="button"
-														aria-label="Renomear conversa"
-														onClick={() => {
-															setConfirmDeleteId(null)
-															setRenameValue(conversation.title)
-															setRenamingId(conversation.id)
-														}}
-														className="rounded-lg p-1.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-600 focus:opacity-100 group-hover/item:opacity-100 dark:hover:bg-slate-800"
-													>
-														<Pencil size={13} />
-													</button>
-													<button
-														type="button"
-														aria-label={
-															confirmDeleteId === conversation.id
-																? "Confirmar exclusão"
-																: "Excluir conversa"
-														}
-														onClick={() => void handleDelete(conversation.id)}
-														onBlur={() => {
-															if (confirmDeleteId === conversation.id) {
-																setConfirmDeleteId(null)
-															}
-														}}
-														className={`rounded-lg p-1.5 transition-colors ${
-															confirmDeleteId === conversation.id
-																? "bg-red-100 text-red-600 opacity-100 dark:bg-red-950"
-																: "text-slate-400 opacity-0 hover:bg-slate-200 hover:text-red-500 focus:opacity-100 group-hover/item:opacity-100 dark:hover:bg-slate-800"
-														}`}
-													>
-														{confirmDeleteId === conversation.id ? (
-															<span className="px-1 text-[11px] font-bold">
-																Excluir?
-															</span>
-														) : (
-															<Trash2 size={13} />
-														)}
-													</button>
-												</span>
-											</div>
+											<ConversationItem
+												title={conversation.title}
+												preview={conversation.preview || "Sem mensagens"}
+												time={timeLabelForDate(
+													new Date(conversation.updatedAt),
+												)}
+												isActive={isActive}
+												onOpen={() => openConversation(conversation.id)}
+												onRename={() => {
+													setRenameValue(conversation.title)
+													setRenamingId(conversation.id)
+												}}
+												onDelete={() => void handleDelete(conversation.id)}
+											/>
 										)}
 									</li>
 								)
