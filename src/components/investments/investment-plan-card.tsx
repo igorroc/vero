@@ -272,6 +272,7 @@ export function InvestmentPlanCard({
 													new Date(movement.event.date),
 												)}{" "}
 												· {movementLabels[movement.kind]}
+												{movement.automatic && " · Pelo extrato da conta"}
 												{movement.event.status === "PLANNED" && " · Agendado"}
 											</p>
 										</div>
@@ -286,15 +287,20 @@ export function InvestmentPlanCard({
 												{negative ? "−" : "+"}
 												{formatCurrency(movement.amount)}
 											</span>
-											<Button
-												isIconOnly
-												size="sm"
-												variant="light"
-												aria-label="Excluir movimentação"
-												onPress={() => onDeleteMovement(movement.id)}
-											>
-												<Trash2 className="h-4 w-4" />
-											</Button>
+											{movement.automatic ? (
+												// Mantém os valores alinhados com as linhas que têm botão.
+												<span className="w-8" aria-hidden />
+											) : (
+												<Button
+													isIconOnly
+													size="sm"
+													variant="light"
+													aria-label="Excluir movimentação"
+													onPress={() => onDeleteMovement(movement.id)}
+												>
+													<Trash2 className="h-4 w-4" />
+												</Button>
+											)}
 										</div>
 									</li>
 								)

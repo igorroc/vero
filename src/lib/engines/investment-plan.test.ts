@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
+	findAccountMovements,
+	type PlanAccountEvent,
 	buildPlanProgress,
 	getMonthlyEquivalent,
 	getProgressPercent,
@@ -176,5 +178,87 @@ describe("buildPlanProgress", () => {
 		expect(result.monthsUntilTarget).toBe(1)
 		expect(result.requiredMonthly).toBe(4000000)
 		expect(result.status).toBe("BEHIND")
+	})
+})
+
+describe("findAccountMovements", () => {
+	const plan = {
+		id: "reserve",
+		accountId: "inter",
+		createdAt: new Date("2026-12-01T00:00:00Z"),
+	}
+	const event = (
+		overrides: Partial<PlanAccountEvent> = {},
+	): PlanAccountEvent => ({
+		id: "event",
+		type: "TRANSFER",
+		amount: -480000,
+		accountId: "inter",
+		destinationAccountId: "bank",
+		createdAt: new Date("2026-12-10T00:00:00Z"),
+		linkedPlanId: null,
+		...overrides,
+	})
+
+	it("trata transferência que sai da conta do plano como resgate", () => {
+		expect(findAccountMovements([plan], [event()])).toEqual([
+			{
+				planId: "reserve",
+				eventId: "event",
+				kind: "WITHDRAWAL",
+				amount: 480000,
+			},
+		])
+	})
+
+	it("trata transferência que entra na conta como aporte", () => {
+		const [movement] = findAccountMovements(
+			[plan],
+			[event({ accountId: "bank", destinationAccountId: "inter" })],
+		)
+		expect(movement?.kind).toBe("CONTRIBUTION")
+	})
+
+	it("trata receita na conta como rendimento e despesa como resgate", () => {
+		const movements = findAccountMovements(
+			[plan],
+			[
+				event({ type: "INCOME", amount: 1500, destinationAccountId: null }),
+				event({ type: "EXPENSE", amount: -900, destinationAccountId: null }),
+			],
+		)
+		expect(movements.map((movement) => movement.kind)).toEqual([
+			"YIELD",
+			"WITHDRAWAL",
+		])
+	})
+
+	it("não duplica o que o plano já registrou", () => {
+		expect(
+			findAccountMovements([plan], [event({ linkedPlanId: "reserve" })]),
+		).toEqual([])
+	})
+
+	it("conta como resgate o aporte para outro plano que saiu desta conta", () => {
+		const [movement] = findAccountMovements(
+			[plan],
+			[event({ linkedPlanId: "travel" })],
+		)
+		expect(movement?.kind).toBe("WITHDRAWAL")
+	})
+
+	it("ignora lançamentos anteriores ao plano", () => {
+		expect(
+			findAccountMovements(
+				[plan],
+				[event({ createdAt: new Date("2026-11-30T00:00:00Z") })],
+			),
+		).toEqual([])
+	})
+
+	it("não adivinha quando dois planos usam a mesma conta", () => {
+		expect(
+			findAccountMovements([plan, { ...plan, id: "travel" }], [event()]),
+		).toEqual([])
 	})
 })

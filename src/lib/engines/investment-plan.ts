@@ -257,3 +257,71 @@ export function buildPlanProgress(input: PlanProgressInput): PlanProgress {
 		monthsUntilTarget,
 	}
 }
+
+// ============================================
+// Movimentos vindos do extrato da conta
+// ============================================
+
+export interface PlanAccount {
+	id: string
+	accountId: string
+	createdAt: Date
+}
+
+export interface PlanAccountEvent {
+	id: string
+	type: "INCOME" | "EXPENSE" | "INVESTMENT" | "TRANSFER"
+	amount: Cents
+	accountId: string
+	destinationAccountId: string | null
+	createdAt: Date
+	/** Plano em que o lançamento já foi registrado como movimento, se houver. */
+	linkedPlanId: string | null
+}
+
+export interface AccountMovement {
+	planId: string
+	eventId: string
+	kind: InvestmentMovementKind
+	amount: Cents // always positive
+}
+
+/**
+ * Lançamentos na conta de um plano que não foram registrados por ele, como um
+ * resgate feito por transferência. Assim o saldo do plano acompanha a conta.
+ *
+ * Fica de fora o que é anterior ao plano (já está no saldo inicial) e contas
+ * usadas por mais de um plano, onde não dá para saber de qual é o dinheiro.
+ */
+export function findAccountMovements(
+	plans: PlanAccount[],
+	events: PlanAccountEvent[],
+): AccountMovement[] {
+	const exclusivePlans = plans.filter(
+		(plan) =>
+			plans.filter((other) => other.accountId === plan.accountId).length === 1,
+	)
+	return exclusivePlans.flatMap((plan) =>
+		events.flatMap((event): AccountMovement[] => {
+			if (event.linkedPlanId === plan.id || event.createdAt < plan.createdAt)
+				return []
+			const isSource = event.accountId === plan.accountId
+			const isDestination = event.destinationAccountId === plan.accountId
+			const movement = (kind: InvestmentMovementKind) => [
+				{
+					planId: plan.id,
+					eventId: event.id,
+					kind,
+					amount: Math.abs(event.amount),
+				},
+			]
+			if (event.type === "TRANSFER") {
+				if (isDestination) return movement("CONTRIBUTION")
+				return isSource ? movement("WITHDRAWAL") : []
+			}
+			if (!isSource || event.amount === 0 || event.type === "INVESTMENT")
+				return []
+			return movement(event.amount > 0 ? "YIELD" : "WITHDRAWAL")
+		}),
+	)
+}

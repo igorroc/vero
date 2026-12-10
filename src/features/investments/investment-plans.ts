@@ -9,7 +9,10 @@ import type {
 } from "@prisma/client"
 import { dollarsToCents } from "@/types/finance"
 import { canUse } from "@/features/billing"
-import { isValidDayOfExecution } from "@/lib/engines/investment-plan"
+import {
+	findAccountMovements,
+	isValidDayOfExecution,
+} from "@/lib/engines/investment-plan"
 
 // ============================================
 // GET
@@ -36,9 +39,21 @@ const planInclude = {
 	},
 } satisfies Prisma.InvestmentPlanInclude
 
-export type InvestmentPlanWithDetails = Prisma.InvestmentPlanGetPayload<{
+type InvestmentPlanRecord = Prisma.InvestmentPlanGetPayload<{
 	include: typeof planInclude
 }>
+
+export type InvestmentPlanWithDetails = Omit<
+	InvestmentPlanRecord,
+	"movements"
+> & {
+	movements: Array<
+		InvestmentPlanRecord["movements"][number] & {
+			/** Veio do extrato da conta; é alterada ou excluída por lá. */
+			automatic: boolean
+		}
+	>
+}
 
 export type GetInvestmentPlansResult =
 	| { success: true; plans: InvestmentPlanWithDetails[] }
@@ -58,11 +73,81 @@ export async function getInvestmentPlans(): Promise<GetInvestmentPlansResult> {
 			orderBy: { createdAt: "asc" },
 		})
 
-		return { success: true, plans }
+		return { success: true, plans: await withAccountMovements(user.id, plans) }
 	} catch (error) {
 		console.error("Failed to get investment plans:", error)
 		return { success: false, error: "Failed to fetch investment plans" }
 	}
+}
+
+/** Junta aos planos o que aconteceu direto na conta de investimento deles. */
+async function withAccountMovements(
+	userId: string,
+	plans: InvestmentPlanRecord[],
+): Promise<InvestmentPlanWithDetails[]> {
+	const accountIds = plans
+		.filter((plan) => plan.account.type === "INVESTMENT")
+		.map((plan) => plan.accountId)
+	const events = accountIds.length
+		? await prisma.event.findMany({
+				where: {
+					userId,
+					status: { not: "SKIPPED" },
+					OR: [
+						{ accountId: { in: accountIds } },
+						{ destinationAccountId: { in: accountIds } },
+					],
+				},
+				select: {
+					id: true,
+					type: true,
+					status: true,
+					date: true,
+					description: true,
+					amount: true,
+					accountId: true,
+					destinationAccountId: true,
+					createdAt: true,
+					investmentMovement: { select: { planId: true } },
+				},
+			})
+		: []
+	const eventsById = new Map(events.map((event) => [event.id, event]))
+	const found = findAccountMovements(
+		plans.filter((plan) => accountIds.includes(plan.accountId)),
+		events.map((event) => ({
+			...event,
+			linkedPlanId: event.investmentMovement?.planId ?? null,
+		})),
+	)
+
+	return plans.map((plan) => ({
+		...plan,
+		movements: [
+			...plan.movements.map((movement) => ({
+				...movement,
+				automatic: false,
+			})),
+			...found
+				.filter((movement) => movement.planId === plan.id)
+				.map((movement) => {
+					const event = eventsById.get(movement.eventId)!
+					return {
+						id: `account-${plan.id}-${event.id}`,
+						kind: movement.kind,
+						amount: movement.amount,
+						automatic: true,
+						event: {
+							id: event.id,
+							status: event.status,
+							date: event.date,
+							description: event.description,
+							accountId: event.accountId,
+						},
+					}
+				}),
+		].sort((a, b) => b.event.date.getTime() - a.event.date.getTime()),
+	}))
 }
 
 // ============================================

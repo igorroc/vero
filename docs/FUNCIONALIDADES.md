@@ -405,6 +405,7 @@ Todos os valores são armazenados como **inteiros em centavos** para evitar prob
 
 - ✅ Meta (e data alvo opcional) por plano de investimento
 - ✅ Acompanhamento do progresso da meta pelo saldo do plano
+- ✅ O saldo do plano acompanha a conta de investimento: transferências e lançamentos feitos direto nela contam como aporte, resgate ou rendimento (só quando a conta pertence a um único plano, e a partir da criação dele)
 - ✅ Estimativa de quando atingirá a meta com o aporte planejado
 - ✅ Cálculo de quanto precisa investir por mês para chegar na data alvo
 - ℹ️ A antiga meta de patrimônio líquido foi removida; as metas dos planos aparecem em "Minhas metas" na dashboard
