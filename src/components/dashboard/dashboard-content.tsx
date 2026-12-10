@@ -19,6 +19,7 @@ import type { BudgetReportGroup } from "@/lib/engines/budget-report"
 import { formatCurrency } from "@/types/finance"
 import styles from "./dashboard-overview.module.css"
 import { DashboardCategoryHistory } from "./dashboard-category-history"
+import { DashboardMonthCashflow } from "./dashboard-month-cashflow"
 
 function signedCurrency(value: number) {
 	return `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatCurrency(Math.abs(value))}`
@@ -278,6 +279,8 @@ export function DashboardContent() {
 								/>
 							</div>
 						</section>
+
+						<DashboardMonthCashflow year={period.year} month={period.month} />
 
 						<section className={styles.section} aria-labelledby="goals-title">
 							<div className={styles.sectionHeading}>

@@ -24,6 +24,10 @@ O dashboard oferece uma visão completa da sua saúde financeira em tempo real:
 - **Projeção 30 Dias**: Variação líquida esperada no próximo mês
 - **Gasto Médio/Dia**: Média de despesas diárias planejadas
 
+#### Entradas e saídas do mês
+
+Gráfico de linha do saldo em conta no mês selecionado: sobe nas entradas e desce nas saídas. Até hoje usa os lançamentos confirmados; daí em diante, uma linha tracejada com os planejados e as parcelas de dívida. Mostra o valor livre para usar no mês (menor saldo previsto menos a reserva de segurança), os totais de entradas e saídas e o saldo previsto no fim do mês. Investimentos ficam fora do saldo.
+
 #### Alertas Inteligentes
 
 - **Eventos Críticos**: Identifica eventos que podem causar saldo negativo

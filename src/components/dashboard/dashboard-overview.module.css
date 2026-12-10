@@ -983,3 +983,41 @@
     border-color: #e9b15a;
     background: #fffaf0;
 }
+
+.cashflowStats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.cashflowStats > div {
+    padding: 12px 14px;
+    border: 1px solid #dce6e3;
+    border-radius: 10px;
+}
+
+.cashflowStats dt {
+    color: var(--dashboard-muted);
+    font-size: 13px;
+}
+
+.cashflowStats dd {
+    margin-top: 4px;
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.cashflowStats .cashflowDetail {
+    margin-top: 2px;
+    color: var(--dashboard-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.historyLegend b {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
