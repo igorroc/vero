@@ -13,6 +13,7 @@ import {
 	type BudgetWithItems,
 } from "@/features/budgets"
 import type { CategoryWithGroup } from "@/features/categories"
+import { PageHeader } from "@/components/ui"
 import { queryKeys, unwrap, useCategories } from "@/lib/queries"
 
 import { buildBudgetPlanSummary } from "@/lib/engines/budget-report"
@@ -164,17 +165,11 @@ export function BudgetsContent() {
 		INVESTMENT: typeTotals.INVESTMENT,
 	})
 
-	if (loading) {
-		return (
-			<div className="flex min-h-64 items-center justify-center">
-				<Spinner label="Carregando orçamento..." />
-			</div>
-		)
-	}
-
-	return (
-		<div className="space-y-6">
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+	const header = (
+		<PageHeader
+			title="Orçamentos"
+			subtitle="Defina os valores planejados por categoria"
+			action={
 				<Input
 					type="month"
 					label="Mês do orçamento"
@@ -184,14 +179,26 @@ export function BudgetsContent() {
 						setYear(nextYear)
 						setMonth(nextMonth)
 					}}
-					className="max-w-xs"
+					className="w-44 sm:w-56"
 				/>
-				{!budget && (
-					<Button color="primary" onPress={onOpen}>
-						Criar orçamento
-					</Button>
-				)}
-			</div>
+			}
+		/>
+	)
+
+	if (loading) {
+		return (
+			<>
+				{header}
+				<div className="flex min-h-64 items-center justify-center">
+					<Spinner label="Carregando orçamento..." />
+				</div>
+			</>
+		)
+	}
+
+	return (
+		<>
+			{header}
 
 			{!budget ? (
 				<div className="modern-card p-8 text-center">
@@ -203,7 +210,7 @@ export function BudgetsContent() {
 					</Button>
 				</div>
 			) : (
-				<>
+				<div className="space-y-6">
 					{budgetTypes.map((type) => {
 						const categoriesByType = categories.filter(
 							(category) => category.categoryGroup.type === type,
@@ -238,7 +245,7 @@ export function BudgetsContent() {
 							Salvar orçamento
 						</Button>
 					</div>
-				</>
+				</div>
 			)}
 
 			<BudgetCreateModal
@@ -248,6 +255,6 @@ export function BudgetsContent() {
 				onClose={onClose}
 				onCreate={create}
 			/>
-		</div>
+		</>
 	)
 }
