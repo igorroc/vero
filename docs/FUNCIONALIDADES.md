@@ -205,6 +205,7 @@ Livre = Saldo em conta - Despesas - Parcelas de dívida - Aportes agendados - Ap
 - O aporte mensal de cada plano ativo é reservado, descontando o que já foi aportado ou agendado no mês.
 - Saldo investido e resgates planejados nunca entram na conta.
 - A fatura do cartão deve ser lançada como uma despesa planejada no vencimento.
+- Despesas orçadas no mês atual e sem nenhum lançamento geram um alerta no topo da resposta, com o quanto sobraria (ou faltaria) se forem pagas. Elas não são descontadas da composição.
 
 O "raio-x financeiro", sob pedido, reúne esse valor, o orçamento do mês, as dívidas e as metas de investimento.
 

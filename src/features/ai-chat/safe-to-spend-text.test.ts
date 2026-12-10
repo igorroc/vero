@@ -38,6 +38,7 @@ const data = {
 		safetyBuffer: 50000,
 	}),
 	investedBalance: 2000000,
+	unrecordedBudget: [],
 }
 
 describe("formatSafeToSpendForChat", () => {
@@ -54,6 +55,27 @@ describe("formatSafeToSpendForChat", () => {
 
 	it("passa intacto pela sanitização da resposta", () => {
 		expect(sanitizeAssistantReply(text)).toBe(text)
+	})
+})
+
+describe("alerta de orçado e não lançado", () => {
+	const withCard = {
+		...data,
+		unrecordedBudget: [{ categoryName: "Fatura do cartão", amount: 300000 }],
+	}
+
+	it("abre a resposta avisando o que falta lançar e o impacto", () => {
+		const text = formatSafeToSpendForChat(withCard)
+		expect(text.startsWith("**Atenção:**")).toBe(true)
+		expect(text).toMatch(/Fatura do cartão: R\$\s?3\.000,00/)
+		expect(text).toMatch(/faltam R\$\s?800,00/)
+		expect(sanitizeAssistantReply(text)).toBe(text)
+	})
+
+	it("não diz que a compra cabe se o orçado pendente não deixa", () => {
+		expect(formatPurchaseForChat(withCard, 100000)).toMatch(
+			/\*\*arriscado\*\*.*faltariam R\$\s?1\.800,00/,
+		)
 	})
 })
 

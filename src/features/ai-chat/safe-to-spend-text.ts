@@ -2,13 +2,29 @@
  * Texto determinístico do "quanto posso gastar" (puro, testável). A IA apenas
  * apresenta o que sai daqui: nenhuma conta com dinheiro fica com o modelo.
  */
-import type { SafeToSpendResult } from "@/lib/engines/safe-to-spend"
+import type { SafeToSpendData } from "@/features/safe-to-spend/get-safe-to-spend"
 import { addDays, formatCurrency, type Cents } from "@/types/finance"
-
-type SafeToSpendData = SafeToSpendResult & { investedBalance: Cents }
 
 function formatDay(date: Date): string {
 	return date.toLocaleDateString("pt-BR", { timeZone: "UTC" })
+}
+
+function totalUnrecorded(data: Pick<SafeToSpendData, "unrecordedBudget">) {
+	return data.unrecordedBudget.reduce((total, item) => total + item.amount, 0)
+}
+
+function formatBudgetAlert(data: SafeToSpendData): string | null {
+	const total = totalUnrecorded(data)
+	if (total === 0) return null
+	const remaining = data.available - total
+	const items = data.unrecordedBudget
+		.map((item) => `- ${item.categoryName}: ${formatCurrency(item.amount)}`)
+		.join("\n")
+	const impact =
+		remaining >= 0
+			? `Se você ainda for pagar tudo isso, o valor livre cai para **${formatCurrency(remaining)}**.`
+			: `Se você ainda for pagar tudo isso, não sobra nada: **faltam ${formatCurrency(-remaining)}**.`
+	return `**Atenção:** seu orçamento do mês tem ${formatCurrency(total)} que ainda não foram lançados e não estão descontados abaixo:\n\n${items}\n\n${impact} Lance essas despesas como planejadas para o cálculo ficar exato.`
 }
 
 export function formatSafeToSpendForChat(data: SafeToSpendData): string {
@@ -64,17 +80,25 @@ export function formatSafeToSpendForChat(data: SafeToSpendData): string {
 		)
 	}
 
-	return [headline, horizon, table, ...notes].join("\n\n")
+	const alert = formatBudgetAlert(data)
+
+	return [...(alert ? [alert] : []), headline, horizon, table, ...notes].join(
+		"\n\n",
+	)
 }
 
 /** Resultado de "posso comprar X?" sobre o valor livre. */
 export function formatPurchaseForChat(
-	data: Pick<SafeToSpendResult, "available" | "days">,
+	data: Pick<SafeToSpendData, "available" | "days" | "unrecordedBudget">,
 	purchaseCents: Cents,
 ): string {
 	const remaining = data.available - purchaseCents
 	if (remaining < 0) {
 		return `Compra de ${formatCurrency(purchaseCents)}: **não cabe**. Faltariam ${formatCurrency(-remaining)} sem mexer nos investimentos.`
+	}
+	const unrecorded = totalUnrecorded(data)
+	if (remaining < unrecorded) {
+		return `Compra de ${formatCurrency(purchaseCents)}: **arriscado**. Cabe no saldo de hoje, mas há ${formatCurrency(unrecorded)} orçados e ainda não lançados; pagando tudo, faltariam ${formatCurrency(unrecorded - remaining)}.`
 	}
 	return `Compra de ${formatCurrency(purchaseCents)}: **cabe**. Sobrariam ${formatCurrency(remaining)} (${formatCurrency(Math.floor(remaining / data.days))} por dia).`
 }
