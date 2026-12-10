@@ -53,6 +53,12 @@ export type LoosePart = {
 }
 
 const TOOL_META: Record<string, { title: string; icon: ThoughtStepIcon }> = {
+	get_safe_to_spend: {
+		title: "Calculando quanto você pode gastar",
+		icon: "summary",
+	},
+	get_financial_xray: { title: "Fazendo o raio-x financeiro", icon: "insights" },
+	create_planned_expenses: { title: "Criando lançamentos", icon: "events" },
 	get_financial_summary: {
 		title: "Consultando resumo financeiro",
 		icon: "summary",
