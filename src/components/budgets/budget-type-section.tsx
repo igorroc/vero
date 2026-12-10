@@ -49,6 +49,7 @@ interface BudgetTypeSectionProps {
 	total: number
 	incomeTotal: number
 	usage: Map<string, { actual: number; committed: number }>
+	previousAmounts: Map<string, number>
 	onValueChange: (categoryId: string, value: string) => void
 }
 
@@ -59,6 +60,7 @@ export function BudgetTypeSection({
 	total,
 	incomeTotal,
 	usage,
+	previousAmounts,
 	onValueChange,
 }: BudgetTypeSectionProps) {
 	return (
@@ -77,6 +79,7 @@ export function BudgetTypeSection({
 						actual={actual}
 						committed={committed}
 						available={planned - actual - committed}
+						previousAmount={previousAmounts.get(category.id)}
 						onValueChange={(value) => onValueChange(category.id, value)}
 					/>
 				)

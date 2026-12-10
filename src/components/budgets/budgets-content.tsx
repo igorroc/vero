@@ -55,6 +55,24 @@ export function BudgetsContent() {
 		refetchOnWindowFocus: false,
 	})
 	const categoriesQuery = useCategories()
+	const previousYear = month === 1 ? year - 1 : year
+	const previousMonth = month === 1 ? 12 : month - 1
+	const previousBudgetQuery = useQuery({
+		queryKey: queryKeys.budget(previousYear, previousMonth),
+		queryFn: async () =>
+			unwrap(await getBudget(previousYear, previousMonth)).budget,
+		staleTime: 60 * 1000,
+	})
+	const previousAmounts = useMemo(
+		() =>
+			new Map(
+				previousBudgetQuery.data?.items.map((item) => [
+					item.categoryId,
+					item.amount,
+				]) ?? [],
+			),
+		[previousBudgetQuery.data],
+	)
 	const budget: BudgetWithItems | null = budgetQuery.data ?? null
 	const categories: CategoryWithGroup[] = categoriesQuery.data ?? []
 	const loading =
@@ -220,6 +238,7 @@ export function BudgetsContent() {
 								total={typeTotals[type]}
 								incomeTotal={typeTotals.INCOME}
 								usage={usage}
+								previousAmounts={previousAmounts}
 								onValueChange={(categoryId, value) =>
 									setValues((current) => ({ ...current, [categoryId]: value }))
 								}
