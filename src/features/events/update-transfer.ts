@@ -31,6 +31,7 @@ export async function updateTransfer(input: UpdateTransferInput) {
 				id: true,
 				account: { select: { type: true } },
 				destinationAccount: { select: { type: true } },
+				investmentMovement: { select: { id: true } },
 			},
 		})
 		if (!transfer)
@@ -50,7 +51,16 @@ export async function updateTransfer(input: UpdateTransferInput) {
 		}
 		await prisma.event.update({
 			where: { id: transfer.id, userId: user.id },
-			data: { description, amount: -amount, date: input.date },
+			data: {
+				description,
+				amount: -amount,
+				date: input.date,
+				// Um aporte guarda o próprio valor: a escrita aninhada mantém o
+				// plano de investimento igual à transferência, de forma atômica.
+				...(transfer.investmentMovement
+					? { investmentMovement: { update: { amount } } }
+					: {}),
+			},
 		})
 		return { success: true } as const
 	} catch (error) {
